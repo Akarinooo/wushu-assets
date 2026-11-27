@@ -1,0 +1,223 @@
+// Shared UI pieces: chips, item rows, sheets (dialogs), toast, form bits and the photo sheet.
+
+import { h, fill, fmtDate, nowIso, uuid, go, itemHash } from './dom.js';
+import { dispatch, getState } from '../state.js';
+import { compressImage } from '../photos.js';
+
+const D = () => globalThis.Domain;
+
+// kind: ok | warn | info | danger | plain
+export function chip(text, kind = 'plain') {
+  return h('span', { class: 'chip chip-' + kind }, text);
+}
+
+export function findItem(snap, tag) {
+  const t = String(tag || '').toUpperCase();
+  return ((snap && snap.items) || []).find((i) => String(i.tag).toUpperCase() === t) || null;
+}
+
+export function typeOf(snap, typeId) {
+  return ((snap && snap.types) || []).find((t) => String(t.type_id) === String(typeId)) || null;
+}
+
+export function typeName(snap, typeId) {
+  const t = typeOf(snap, typeId);
+  return t ? t.name : 'Unknown type';
+}
+
+// Types in their list order (same order as Domain lists).
+export function sortedTypes(snap) {
+  const key = (t) => (t.order === '' || t.order === undefined || isNaN(Number(t.order)) ? Infinity : Number(t.order));
+  return ((snap && snap.types) || []).slice().sort((a, b) => key(a) - key(b) || String(a.name).localeCompare(String(b.name)));
+}
+
+export function borrowerName(snap, id) {
+  const b = ((snap && snap.borrowers) || []).find((x) => String(x.borrower_id) === String(id));
+  if (!b) return 'Unknown borrower';
+  return b.purged_at ? 'Former borrower' : b.name;
+}
+
+// Location chip for a status.
+export function locationChip(status) {
+  if (status.location === 'on_loan') return chip('On loan', 'info');
+  if (status.location === 'missing') return chip('Missing', 'danger');
+  if (status.location === 'disposed') return chip('Disposed', 'plain');
+  return chip('In store', 'ok');
+}
+
+// All chips that describe an item: location, condition, overdue, tag deadline.
+export function statusChips(status) {
+  const out = [locationChip(status)];
+  if (status.overdue) out.push(chip('Overdue', 'danger'));
+  if (status.pendingDisposal) out.push(chip('Pending disposal', 'warn'));
+  else if (status.condition === 'damaged') out.push(chip('Damaged', 'warn'));
+  if (status.awaitingTag) {
+    if (status.tagOverdue) out.push(chip('Tag overdue', 'danger'));
+    else if (status.tagDueDate) out.push(chip('Needs tag by ' + fmtDate(status.tagDueDate), 'warn'));
+    else out.push(chip('Needs a tag', 'warn'));
+  }
+  return out;
+}
+
+// One button row per item: short tag, type name, chips, optional extra line.
+export function itemRow(snap, item, status, extra, href) {
+  return h('button', { type: 'button', class: 'item-row', onclick: () => go(href || itemHash(item.tag)) },
+    h('span', { class: 'item-tag mono' }, D().shortTag(item.tag)),
+    h('span', { class: 'item-main' },
+      h('span', { class: 'item-type' }, typeName(snap, item.type_id)),
+      h('span', { class: 'chips' }, statusChips(status)),
+      extra ? h('span', { class: 'item-extra' }, extra) : null));
+}
+
+// ---- Dialogs ----
+
+// Opens a sheet. build(close) returns the body nodes. Returns {close}.
+export function openSheet(title, build, { onClose } = {}) {
+  const dlg = h('dialog', { class: 'sheet' });
+  const close = () => { if (dlg.open) dlg.close(); };
+  dlg.addEventListener('close', () => { dlg.remove(); if (onClose) onClose(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  fill(dlg, h('div', { class: 'sheet-body' },
+    h('div', { class: 'sheet-head' },
+      h('h2', null, title),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: close }, '×')),
+    build(close)));
+  document.body.append(dlg);
+  dlg.showModal();
+  return { close, dialog: dlg };
+}
+
+// Resolves true when the user confirms.
+export function confirmDialog(title, message, okLabel = 'Yes') {
+  return new Promise((resolve) => {
+    let answer = false;
+    openSheet(title, (close) => [
+      message ? h('p', null, message) : null,
+      h('div', { class: 'stack' },
+        h('button', { type: 'button', class: 'btn-primary', onclick: () => { answer = true; close(); } }, okLabel),
+        h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel'))
+    ], { onClose: () => resolve(answer) });
+  });
+}
+
+let toastTimer = null;
+export function toast(message) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = h('div', { id: 'toast', class: 'toast', role: 'status' });
+    document.body.append(el);
+  }
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// A danger-coloured line for errors. el.set('...') shows it, el.set('') hides it.
+export function errorLine() {
+  const el = h('p', { class: 'error', role: 'alert', hidden: true });
+  el.set = (msg) => { el.textContent = msg || ''; el.hidden = !msg; };
+  return el;
+}
+
+// dispatch + show reason inline (when not ok) and warning as toast (when ok). Returns ok.
+export async function runOp(op, data, err, extra) {
+  const res = await dispatch(op, data, extra);
+  if (!res.ok) {
+    if (err) err.set(res.reason);
+    else toast(res.reason);
+    return false;
+  }
+  if (err) err.set('');
+  if (res.warning) toast(res.warning);
+  return true;
+}
+
+// ---- Form bits ----
+
+export function field(label, input, hint) {
+  return h('label', { class: 'field' },
+    h('span', { class: 'field-label' }, label),
+    input,
+    hint ? h('span', { class: 'hint' }, hint) : null);
+}
+
+// Big toggle buttons. options: [{value, label}]. Returns element with .value getter.
+export function toggleGroup(options, value, onChange, cls = '') {
+  const wrap = h('div', { class: 'toggles ' + cls, role: 'group' });
+  wrap.value = value;
+  const buttons = options.map((o) => h('button', {
+    type: 'button', class: 'toggle', 'aria-pressed': String(o.value === value),
+    onclick: () => {
+      wrap.value = o.value;
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i].value === o.value)));
+      if (onChange) onChange(o.value);
+    }
+  }, o.label));
+  fill(wrap, buttons);
+  return wrap;
+}
+
+export function empty(text) {
+  return h('p', { class: 'empty' }, text);
+}
+
+// ---- Photos ----
+
+export const PHOTO_KINDS = [
+  { value: 'condition', label: 'Condition' },
+  { value: 'damage', label: 'Damage' },
+  { value: 'disposal', label: 'Disposal' },
+  { value: 'evidence', label: 'Evidence' }
+];
+
+// Compress and save one photo for an item. Returns {ok, reason}.
+export async function savePhoto(tag, file, kind, caption) {
+  let blob;
+  try {
+    blob = await compressImage(file);
+  } catch (e) {
+    return { ok: false, reason: 'Could not read the photo. Try again.' };
+  }
+  const photo = {
+    photo_id: uuid(), tag, kind, caption: caption || '', taken_at: nowIso(),
+    by: getState().settings.userName || '', drive_file_id: ''
+  };
+  return dispatch('photo.add', { photo }, { photoBlob: blob });
+}
+
+// Sheet: pick a photo, kind and caption, then save.
+export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } = {}) {
+  openSheet('Add photo', (close) => {
+    const err = errorLine();
+    const preview = h('div', { class: 'photo-preview', hidden: true });
+    const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input' });
+    const pick = h('button', { type: 'button', class: 'btn', onclick: () => input.click() }, 'Take or choose photo');
+    let file = null;
+    input.addEventListener('change', () => {
+      file = input.files && input.files[0];
+      if (!file) return;
+      pick.textContent = 'Choose another photo';
+      const url = URL.createObjectURL(file);
+      fill(preview, h('img', { src: url, alt: 'Chosen photo' }));
+      preview.hidden = false;
+    });
+    const kind = toggleGroup(PHOTO_KINDS, defaultKind, null, 'toggles-2');
+    const caption = h('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off' });
+    const save = h('button', {
+      type: 'button', class: 'btn-primary',
+      onclick: async () => {
+        if (!file) { err.set('Take or choose a photo first.'); return; }
+        save.disabled = true;
+        const res = await savePhoto(tag, file, kind.value, caption.value.trim());
+        save.disabled = false;
+        if (!res.ok) { err.set(res.reason); return; }
+        if (res.warning) toast(res.warning);
+        toast('Photo saved');
+        close();
+        if (onDone) onDone();
+      }
+    }, 'Save photo');
+    return [input, pick, preview, field('What it shows', kind), field('Caption', caption), err, save];
+  }, { onClose });
+}

@@ -5,16 +5,37 @@ docs/PLAN.md — task list and status
 app/ — the phone web app (GitHub Pages serves this)
 app/index.html — app shell
 app/css/app.css — design tokens and all styles
-app/js/main.js — boot, routing
-app/js/store.js — IndexedDB tables, outbox, photos
-app/js/sync.js — outbox push and snapshot apply
-app/js/backend-demo.js — in-browser fake server for demo mode
+app/js/main.js — boot, hash routes, top bar (back, title, sync pill), re-render on data change
+app/js/state.js — app-facing store: getState/subscribe/dispatch, outbox sync, retry, photos
+app/js/state-core.js — pure helpers: deriveLocal, planBatches, nextRetryDelay, processResults
+app/js/db.js — IndexedDB wrapper (meta, outbox, photos, problems, demo stores)
+app/js/settings.js — mode, backend URL, key, user name
+app/js/transport.js — send one request to the backend (live fetch or demo)
+app/js/backend-demo.js — in-browser fake server for demo mode (handleRequest is testable)
+app/js/demo-data.js — demo seed data built relative to now (tags only)
+app/js/photos.js — photo compression and base64 helpers
 app/js/ui/ — one file per screen
+app/js/ui/dom.js — h() element builder (text only, no innerHTML), fmtDate/fmtTime, today/plusDays, go/replace, uuid, money
+app/js/ui/components.js — chips, itemRow, sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet
+app/js/ui/setup.js — #/setup: name, demo data or Google Sheet connection
+app/js/ui/home.js — #/: find box, counts, banners, main actions
+app/js/ui/list.js — #/list/:filter (store, loan, issues, all) grouped by type
+app/js/ui/item.js — #/item/:tag: status, details, actions, photos, loan history
+app/js/ui/checkout.js — #/checkout/:tag: borrower (with PDPA consent), purpose, due date
+app/js/ui/return.js — #/return/:tag: condition, note, photo
+app/js/ui/stock.js — #/stock: start, tick tags by type, add number, unmarked item, finish
+app/js/ui/stock-result.js — #/stock/result/:id: found, on loan, possibly missing, not on the list
+app/js/ui/purchase.js — #/purchase: new items, SSU tag rule box, tag now or later, new type
+app/js/ui/disposals.js — #/disposals: items with a disposal in progress
+app/js/ui/disposal.js — #/disposal/:tag: disposal steps in order, mark disposed
+app/js/ui/export.js — #/export: create export, show changes
+app/js/ui/problems.js — #/problems: changes the backend refused, dismiss
+app/js/ui/settings.js — #/settings: name, data source, sync status, demo reset, version, privacy
 app/sw.js — offline cache
 shared/domain.js — pure rules and queries (browser, Apps Script, Node)
 gas/ — Apps Script server files (paste via gas-dist/)
 tools/build-gas.mjs — copies gas + domain into gas-dist/
-tools/make_tagging_sheet.py — 1 Dec printable sheet + seed CSV
+tools/make_tagging_sheet.py — 1 Dec printable sheet + seed CSV + safety CSV
 tools/known_state.json — pending disposals, reserved tags, checks (tags and types only)
 tools/README.md — how to run the tools; out/ is never committed
 tests/ — node --test unit tests
@@ -28,8 +49,22 @@ tests/domain.ops.test.js — validateOp/applyOp for every op, valid and invalid 
 tests/domain.export.test.js — Assets/Disposal layouts, export records diff, daily digest
 tests/domain.source.test.js — checks domain.js has no syntax Apps Script cannot run
 gas/appsscript.json — Apps Script manifest (time zone, web app settings)
+gas/Schema.js — SCHEMA (tab headers), setup() (tabs, text format, settings, API key, photos and exports folders), onOpen menu
+gas/Store.js — readSnapshot(), writeChangedTables(), appendLog(), findLoggedResult() over the Sheet tabs
+gas/Api.js — doPost router (ping, pull, sync, photo, export), key check, idempotent op apply, doGet
+gas/Export.js — runExport_: Drive spreadsheet (Assets, Safety, Disposal, Loanables, Changes), records file, Exports row; exportNow menu
+gas/Daily.js — dailyJob (borrower purge + Log scrub + one summary email), install/removeDailyTrigger
+gas/Seed.js — checkSeed/loadSeed menu items: validate the imported Seed tab, write "Seed issues", one-time load of Types/Items/Disposals/reserved numbers
+tests/gas-fakes.js — in-memory Apps Script fakes (Sheets, Drive, Properties, Lock, Mail, triggers, ...) and loadGas()
+tests/gas.schema.test.js — setup()/onOpen and gas/*.js syntax check
+tests/gas.api.test.js — doPost: keys, bad requests, pull, sync, duplicates, photos, busy, write counts
+tests/gas.export.test.js — export action: tabs, layout rows, merges, checkboxes, records file, Changes, busy
+tests/gas.daily.test.js — dailyJob purge, Log scrub (PDPA), idempotency, email content, no-email case, trigger install
+tests/gas.seed.test.js — Seed tab check (errors, warnings, converted dates), blocked load, full load, second load refused
 app/manifest.webmanifest — PWA manifest
 app/icons/icon.svg — app icon
 package.json — npm scripts only, no dependencies
 docs/DOMAIN_API.md — Domain function signatures and op rules (contract for app, server, tests)
 docs/SYNC_API.md — phone ↔ Apps Script request/response contract
+tests/client.state-core.test.js — deriveLocal, planBatches, nextRetryDelay, processResults
+tests/client.demo.test.js — demo backend contract and demo seed
