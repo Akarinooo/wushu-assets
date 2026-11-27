@@ -15,6 +15,8 @@ shared/domain.js — pure rules and queries (browser, Apps Script, Node)
 gas/ — Apps Script server files (paste via gas-dist/)
 tools/build-gas.mjs — copies gas + domain into gas-dist/
 tools/make_tagging_sheet.py — 1 Dec printable sheet + seed CSV
+tools/known_state.json — pending disposals, reserved tags, checks (tags and types only)
+tools/README.md — how to run the tools; out/ is never committed
 tests/ — node --test unit tests
 .github/workflows/pages.yml — GitHub Pages deploy
 tests/helpers.js — loadDomain(): runs shared/domain.js in a Node vm context

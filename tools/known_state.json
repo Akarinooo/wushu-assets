@@ -1,0 +1,53 @@
+{
+  "pending_disposal_2026": [
+    {
+      "type_hint": "Choreographed Sparring Broadsword (Duilian Dao)",
+      "tags": ["SSU-WUSH-18-053", "SSU-WUSH-18-054", "SSU-WUSH-18-055", "SSU-WUSH-18-056"],
+      "note": "Form says 8 pieces = 4 pairs, one tag per pair"
+    },
+    {
+      "type_hint": "Gui Ding Broadsword (Gui Ding Dao)",
+      "tags": ["SSU-WUSH-24-007", "SSU-WUSH-24-008", "SSU-WUSH-24-011", "SSU-WUSH-24-012", "SSU-WUSH-24-016"]
+    },
+    {
+      "type_hint": "Broadsword (Dao)",
+      "tags": ["SSU-WUSH-18-009", "SSU-WUSH-18-010", "SSU-WUSH-18-011", "SSU-WUSH-18-012"]
+    },
+    {
+      "type_hint": "Gui Ding Sword (Gui Ding Jian)",
+      "tags": ["SSU-WUSH-24-014"]
+    },
+    {
+      "type_hint": "Staff (Gun)",
+      "tags": ["SSU-WUSH-18-036"],
+      "note": "Still on the Assets tab"
+    }
+  ],
+  "reserved_tags": ["SSU-WUSH-18-043", "SSU-WUSH-18-048", "SSU-WUSH-18-049"],
+  "possibly_unlisted": [
+    {
+      "type_hint": "Sai",
+      "note": "2 pairs, on the 2025 list as 18-049/050, missing from current list with no disposal record"
+    },
+    {
+      "type_hint": "Competition costume sets",
+      "note": "6 sets requested in 2025 AEM1"
+    },
+    {
+      "type_hint": "Double broadsword",
+      "note": "1 pair replacement requested in 2025 AEM1"
+    },
+    {
+      "type_hint": "Double sword",
+      "note": "photo log marks about 8 pieces to throw; not on the disposal form"
+    }
+  ],
+  "checks": [
+    "18-044 is both a Kuan Dao on Assets and a spear disposed in 2024. Which is right?",
+    "Duilian Dao: are 18-050 to 052 pieces or pairs? Count both.",
+    "Were the double swords in the 2026 photo log thrown away?",
+    "Spears 18-041 and 18-042 were not ticked in the January check.",
+    "Changquan costume: one set was on loan to a member. Is it back?",
+    "Are the 2026 disposal items still in the store?"
+  ]
+}
