@@ -15,4 +15,5 @@ Stack: static PWA (plain JS ES modules, no build) + Google Apps Script/Sheet bac
 - SSU rules R1 to R6 in SPEC are enforced in Domain and checked again on the server.
 - Never put real data (names, contacts, the workbook) in the repo; the repo is public. Demo data uses tags only.
 - User-facing text: plain English, short, no jargon.
+- Bump CACHE_VERSION in app/sw.js whenever any app/ or shared/ file changes, or phones keep the old version.
 - Update filemap.md when adding or moving files.

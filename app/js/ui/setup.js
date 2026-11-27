@@ -11,7 +11,7 @@ export const live = false;
 export function render(view) {
   const s = getState().settings;
   const err = errorLine();
-  const name = h('input', { type: 'text', value: s.userName || '', autocomplete: 'name', placeholder: 'e.g. Jeffrey' });
+  const name = h('input', { type: 'text', value: s.userName || '', autocomplete: 'name', placeholder: 'Your name' });
 
   function needName() {
     const v = name.value.trim();

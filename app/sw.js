@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v5';
 const CACHE_NAME = 'wushu-assets-' + CACHE_VERSION;
 
 // Later tasks: add new app files to this list.

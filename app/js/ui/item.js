@@ -77,6 +77,62 @@ function appendNote(item, text) {
   return item.notes ? item.notes + '\n' + line : line;
 }
 
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// "05 Nov 2026" for a YYYY-MM-DD date.
+function longDate(d) {
+  return d.slice(8, 10) + ' ' + MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4);
+}
+
+// First number in a price like "$2,020" or "$1500 each"; NaN if none.
+function priceNumber(text) {
+  const m = String(text || '').replace(/,/g, '').match(/\d+(\.\d+)?/);
+  return m ? Number(m[0]) : NaN;
+}
+
+function repairedSheet(item) {
+  openSheet('Mark as OK again', (close) => {
+    const err = errorLine();
+    const note = h('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off' });
+    const save = h('button', {
+      type: 'button', class: 'btn-primary',
+      onclick: async () => {
+        const v = note.value.trim();
+        const line = 'Repaired ' + longDate(today()) + (v ? ': ' + v : '');
+        const changes = { condition: 'ok', notes: item.notes ? item.notes + '\n' + line : line };
+        save.disabled = true;
+        const ok = await runOp('item.update', { tag: item.tag, changes }, err);
+        save.disabled = false;
+        if (ok) { close(); toast('Marked as OK'); }
+      }
+    }, 'Mark as OK');
+    return [
+      h('p', null, 'Mark ' + D().shortTag(item.tag) + ' as OK again?'),
+      field('Note about the repair', note, 'Saved in the notes with today’s date.'),
+      err, save,
+      h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel')
+    ];
+  });
+}
+
+function form1000Sheet(item) {
+  openSheet('$1000 form sent', (close) => {
+    const err = errorLine();
+    const date = h('input', { type: 'date', value: today() });
+    const save = h('button', {
+      type: 'button', class: 'btn-primary',
+      onclick: async () => {
+        if (!date.value) { err.set('Pick a date first.'); return; }
+        save.disabled = true;
+        const ok = await runOp('item.update', { tag: item.tag, changes: { form1000_sent_date: date.value } }, err);
+        save.disabled = false;
+        if (ok) { close(); toast('$1000 form recorded'); }
+      }
+    }, 'Save date');
+    return [field('Date the form was sent', date), err, save];
+  });
+}
+
 // ---- Photos strip ----
 
 function photoStrip(snap, item) {
@@ -146,6 +202,8 @@ export function render(view, p) {
     else if (!st.pendingDisposal) primary = h('button', { type: 'button', class: 'btn-primary', onclick: () => go('#/checkout/' + enc) }, 'Check out');
   }
 
+  const priceText = item.price_text || (type && type.price_text) || '';
+  const needsForm1000 = priceNumber(item.price_text) >= 1000 || !!item.form1000_sent_date;
   const secondary = [];
   if (!disposed) {
     if (st.awaitingTag && st.location === 'store' && !st.pendingDisposal) {
@@ -164,6 +222,12 @@ export function render(view, p) {
             return ok;
           })
       }, 'Report damage'));
+    }
+    if (item.condition === 'damaged' && !st.pendingDisposal) {
+      secondary.push(h('button', { type: 'button', class: 'btn', onclick: () => repairedSheet(item) }, 'Mark as repaired'));
+    }
+    if (needsForm1000 && !item.form1000_sent_date) {
+      secondary.push(h('button', { type: 'button', class: 'btn', onclick: () => form1000Sheet(item) }, 'Record $1000 form sent'));
     }
     if (unit === 'set' || unit === 'pair') {
       secondary.push(h('button', {
@@ -213,7 +277,9 @@ export function render(view, p) {
       loan && loan.purpose ? detail('Purpose', loan.purpose) : null,
       detail('Parts missing', item.parts_missing),
       detail('Notes', item.notes, 'pre'),
-      detail('Price', item.price_text || (type && type.price_text) || ''),
+      detail('Price', priceText),
+      needsForm1000 ? h('div', { class: 'detail' }, h('span', { class: 'detail-label' }, '$1000 form'),
+        h('span', { class: 'detail-value' }, item.form1000_sent_date ? 'Sent ' + longDate(D().sgDate(item.form1000_sent_date)) : 'Not recorded yet')) : null,
       detail('AEM ref', item.aem_ref),
       detail('Vendor', item.vendor),
       detail('Received', fmtDate(item.received_date)),

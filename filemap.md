@@ -1,4 +1,8 @@
 CLAUDE.md — agent rules and commands
+README.md — what this is, links to the guides, how to run tests
+docs/SETUP.md — non-developer setup guide (Sheet, Apps Script, GitHub Pages, phones)
+docs/USER_GUIDE.md — what the app does, how it works, each task
+docs/HANDOVER.md — checklist for the next Operations Director
 filemap.md — this index
 docs/SPEC.md — what the app does, rules, data model, flows
 docs/PLAN.md — task list and status
