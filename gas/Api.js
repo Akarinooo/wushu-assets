@@ -56,9 +56,11 @@ function route_(e) {
   }
 }
 
-// Task 7 replaces this stub (gas/Export.js).
+// Builds the spreadsheet with runExport_ (gas/Export.js). busy -> {ok:false, code:'busy', reason}.
 function handleExport_(body) {
-  return { ok: false, code: 'bad_request', reason: 'Export is not set up yet' };
+  var r = runExport_(body.by || '');
+  if (!r.ok) return r;
+  return { ok: true, server_time: nowIso_(), file_url: r.file_url, changes: r.changes };
 }
 
 function opTag_(data) {

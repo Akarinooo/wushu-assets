@@ -91,6 +91,30 @@ class FakeRange {
     this.cells((ri, ci) => { this.sheet.bold[`${ri},${ci}`] = w; });
     return this;
   }
+  // Formatting calls are recorded on the sheet (sheet.styles) so tests can check them.
+  style(kind, value) {
+    this.sheet.styles.push({ kind, value, r: this.r, c: this.c, nr: this.nr, nc: this.nc });
+    return this;
+  }
+  setBackground(v) { return this.style('background', v); }
+  setBorder(...args) { return this.style('border', args); }
+  setVerticalAlignment(v) { return this.style('vertical', v); }
+  setHorizontalAlignment(v) { return this.style('horizontal', v); }
+  setWrap(v) { return this.style('wrap', v); }
+  merge() {
+    if (this.nr === 1 && this.nc === 1) throw new Error('merge: a single cell cannot be merged');
+    this.sheet.merges.push({ r: this.r, c: this.c, nr: this.nr, nc: this.nc });
+    return this;
+  }
+  insertCheckboxes() {
+    this.cells((ri, ci) => {
+      const v = this.sheet.cell(ri, ci);
+      if (v !== undefined && v !== '' && typeof v !== 'boolean') throw new Error('insertCheckboxes over a non-boolean cell: ' + v);
+      this.sheet.checkboxes[`${ri},${ci}`] = true;
+      this.sheet.setCell(ri, ci, false); // like Sheets: every cell becomes an unticked box
+    });
+    return this;
+  }
   getNumRows() { return this.nr; }
   getNumColumns() { return this.nc; }
 }
@@ -105,6 +129,10 @@ class FakeSheet {
     this.maxCols = 26;
     this.frozenRows = 0;
     this.writes = 0;
+    this.styles = [];
+    this.merges = [];
+    this.checkboxes = {};
+    this.columnWidths = {};
   }
   cell(r, c) { return this.grid[r] ? this.grid[r][c] : undefined; }
   setCell(r, c, v) {
@@ -140,23 +168,36 @@ class FakeSheet {
     return new FakeRange(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn()));
   }
   setFrozenRows(n) { this.frozenRows = n; return this; }
+  setColumnWidth(col, px) { this.columnWidths[col] = px; return this; }
   getFrozenRows() { return this.frozenRows; }
   // Test helpers (not Apps Script API)
   rows() { return this.getDataRange().getDisplayValues(); }
 }
 
 class FakeSpreadsheet {
-  constructor() {
+  constructor(name = '') {
     this.sheets = [];
     this.toasts = [];
+    this.name = name;
+    this.id = 'ss-' + randomUUID();
   }
+  getId() { return this.id; }
+  getName() { return this.name; }
+  getUrl() { return 'https://docs.google.com/spreadsheets/d/' + this.id + '/edit'; }
   getSheetByName(name) { return this.sheets.find((s) => s.name === name) || null; }
   getSheets() { return this.sheets.slice(); }
-  insertSheet(name) {
+  insertSheet(name, index) {
     if (this.getSheetByName(name)) throw new Error(`A sheet with the name "${name}" already exists.`);
     const s = new FakeSheet(name);
-    this.sheets.push(s);
+    if (index === undefined) this.sheets.push(s);
+    else this.sheets.splice(index, 0, s);
     return s;
+  }
+  deleteSheet(sheet) {
+    if (this.sheets.length === 1) throw new Error('You cannot remove all the sheets in a document.');
+    const i = this.sheets.indexOf(sheet);
+    if (i === -1) throw new Error('deleteSheet: sheet not in this spreadsheet');
+    this.sheets.splice(i, 1);
   }
   toast(msg, title) { this.toasts.push({ msg, title }); }
 }
@@ -174,7 +215,22 @@ export function makeFakes(options = {}) {
       return menu;
     }
   };
+  const created = []; // spreadsheets made by SpreadsheetApp.create
   const SpreadsheetApp = {
+    BorderStyle: { SOLID: 'SOLID' },
+    create(name) {
+      const c = new FakeSpreadsheet(name);
+      c.insertSheet('Sheet1');
+      created.push(c);
+      // Like Drive: the new file sits in My Drive until moved.
+      drive.files.push({
+        id: c.id, name, folder: null, spreadsheet: c, trashed: false,
+        getId() { return this.id; },
+        getName() { return this.name; },
+        moveTo(folder) { this.folder = folder; return this; }
+      });
+      return c;
+    },
     getActive: () => ss,
     getActiveSpreadsheet: () => ss,
     getUi: () => {
@@ -204,6 +260,7 @@ export function makeFakes(options = {}) {
     let n = name || '';
     return {
       getBytes: () => bytes.slice(),
+      getDataAsString: () => Buffer.from(Array.from(bytes).map((b) => (b < 0 ? b + 256 : b))).toString('utf8'),
       getContentType: () => mime,
       getName: () => n,
       setName(x) { n = x; return this; }
@@ -228,7 +285,8 @@ export function makeFakes(options = {}) {
       getId() { return this.id; },
       getName() { return this.name; },
       getBlob() { return makeBlob(this.bytes, this.mime, this.name); },
-      setTrashed(t) { this.trashed = !!t; return this; }
+      setTrashed(t) { this.trashed = !!t; return this; },
+      moveTo(to) { this.folder = to; return this; }
     };
     drive.files.push(f);
     return f;
@@ -238,7 +296,14 @@ export function makeFakes(options = {}) {
       id: 'folder-' + randomUUID(), name,
       getId() { return this.id; },
       getName() { return this.name; },
-      createFile(blob) { return makeFile(blob, this); }
+      // createFile(blob) or createFile(name, content, mimeType)
+      createFile(blobOrName, content, mime) {
+        if (typeof blobOrName === 'string') {
+          const bytes = Array.from(Buffer.from(String(content), 'utf8')).map((b) => (b > 127 ? b - 256 : b));
+          return makeFile(makeBlob(bytes, mime || 'text/plain', blobOrName), this);
+        }
+        return makeFile(blobOrName, this);
+      }
     };
     drive.folders.push(folder);
     return folder;
@@ -272,12 +337,43 @@ export function makeFakes(options = {}) {
   };
 
   const Session = { getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }) };
-  const ScriptApp = { getProjectTriggers: () => [] };
+  const triggers = [];
+  const ScriptApp = {
+    getProjectTriggers: () => triggers.slice(),
+    deleteTrigger(t) {
+      const i = triggers.indexOf(t);
+      if (i !== -1) triggers.splice(i, 1);
+    },
+    newTrigger(handler) {
+      const spec = { handler };
+      const builder = {
+        timeBased() { spec.type = 'clock'; return builder; },
+        everyDays(n) { spec.everyDays = n; return builder; },
+        atHour(h) { spec.atHour = h; return builder; },
+        create() {
+          const t = Object.assign({ id: 'trigger-' + randomUUID() }, spec, {
+            getHandlerFunction() { return this.handler; },
+            getUniqueId() { return this.id; }
+          });
+          triggers.push(t);
+          return t;
+        }
+      };
+      return builder;
+    }
+  };
+  const mail = [];
+  const MailApp = {
+    sendEmail(a, subject, body) {
+      if (a && typeof a === 'object') mail.push({ to: a.to, subject: a.subject, body: a.body });
+      else mail.push({ to: a, subject, body });
+    }
+  };
   const Logger = { lines: [], log(x) { this.lines.push(String(x)); } };
 
   return {
-    globals: { SpreadsheetApp, PropertiesService, LockService, Utilities, DriveApp, ContentService, Session, ScriptApp, Logger },
-    ss, ui, props, lock, drive
+    globals: { SpreadsheetApp, PropertiesService, LockService, Utilities, DriveApp, ContentService, Session, ScriptApp, MailApp, Logger },
+    ss, ui, props, lock, drive, created, triggers, mail
   };
 }
 

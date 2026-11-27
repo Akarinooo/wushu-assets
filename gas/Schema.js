@@ -34,6 +34,7 @@ var TABLE_TABS = {
 };
 
 var PHOTO_FOLDER_NAME = 'SMU Wushu Assets photos';
+var EXPORT_FOLDER_NAME = 'SMU Wushu Assets exports';
 
 function defaultSettings_() {
   var email = '';
@@ -104,7 +105,20 @@ function setup() {
     done.push('Created the API key');
   }
 
-  var folderId = props.getProperty('PHOTO_FOLDER_ID');
+  ensureFolder_('PHOTO_FOLDER_ID', PHOTO_FOLDER_NAME, 'photos', done);
+  ensureFolder_('EXPORT_FOLDER_ID', EXPORT_FOLDER_NAME, 'exports', done);
+
+  var message = (done.length ? done.join('\n') : 'Everything was already set up. Nothing changed.') +
+    '\n\nAPI key (paste it into the app):\n' + key;
+  notify_('Set up done', message);
+  return { done: done, key: key };
+}
+
+// Returns the Drive folder whose id is in Script Property `propKey`; finds it by name or creates it
+// when the id is missing or stale. `done` (optional) collects what happened, for the setup dialog.
+function ensureFolder_(propKey, name, label, done) {
+  var props = PropertiesService.getScriptProperties();
+  var folderId = props.getProperty(propKey);
   var folder = null;
   if (folderId) {
     try {
@@ -114,21 +128,17 @@ function setup() {
     }
   }
   if (!folder) {
-    var found = DriveApp.getFoldersByName(PHOTO_FOLDER_NAME);
+    var found = DriveApp.getFoldersByName(name);
     if (found.hasNext()) {
       folder = found.next();
-      done.push('Using the existing photos folder');
+      if (done) done.push('Using the existing ' + label + ' folder');
     } else {
-      folder = DriveApp.createFolder(PHOTO_FOLDER_NAME);
-      done.push('Created the photos folder "' + PHOTO_FOLDER_NAME + '" in your Drive');
+      folder = DriveApp.createFolder(name);
+      if (done) done.push('Created the ' + label + ' folder "' + name + '" in your Drive');
     }
-    props.setProperty('PHOTO_FOLDER_ID', folder.getId());
+    props.setProperty(propKey, folder.getId());
   }
-
-  var message = (done.length ? done.join('\n') : 'Everything was already set up. Nothing changed.') +
-    '\n\nAPI key (paste it into the app):\n' + key;
-  notify_('Set up done', message);
-  return { done: done, key: key };
+  return folder;
 }
 
 function showApiKey() {
@@ -151,7 +161,9 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Wushu Assets')
     .addItem('Set up', 'setup')
     .addItem('Show API key', 'showApiKey')
-    // ---- Later tasks add their menu items here: Export (task 7), Load seed (task 8),
-    // ---- Install daily email (task 7).
+    .addItem('Export now', 'exportNow')
+    .addItem('Run daily check now', 'dailyJob')
+    .addItem('Install daily email', 'installDailyTrigger')
+    // ---- Later tasks add their menu items here: Load seed (task 8).
     .addToUi();
 }

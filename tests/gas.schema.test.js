@@ -35,9 +35,11 @@ test('setup creates tabs, bold frozen headers, text format, settings, key and ph
   ]);
   assert.match(env.props.API_KEY, /^[0-9a-f-]{36}$/);
   assert.equal(out.key, env.props.API_KEY);
-  assert.equal(env.drive.folders.length, 1);
+  assert.equal(env.drive.folders.length, 2);
   assert.equal(env.drive.folders[0].name, 'SMU Wushu Assets photos');
   assert.equal(env.props.PHOTO_FOLDER_ID, env.drive.folders[0].id);
+  assert.equal(env.drive.folders[1].name, 'SMU Wushu Assets exports');
+  assert.equal(env.props.EXPORT_FOLDER_ID, env.drive.folders[1].id);
   assert.equal(env.ui.alerts.length, 1);
   assert.ok(env.ui.alerts[0][1].includes(env.props.API_KEY), 'dialog shows the key');
 });
@@ -56,7 +58,7 @@ test('setup is idempotent and keeps edited settings, key and folder', () => {
   assert.equal(env.ss.getSheets().length, TABS.length);
   assert.equal(env.props.API_KEY, key);
   assert.equal(env.props.PHOTO_FOLDER_ID, folder);
-  assert.equal(env.drive.folders.length, 1);
+  assert.equal(env.drive.folders.length, 2);
   assert.equal(settings.rows().length, 6, 'no duplicate settings rows');
   assert.equal(settings.rows()[2][1], '10');
   assert.deepEqual(env.ss.getSheetByName('Items').rows()[1].slice(0, 2), ['SSU-WUSH-18-001', 'sword']);
@@ -68,7 +70,7 @@ test('setup reuses a photos folder found by name and works without a UI', () => 
   const existing = env.g.DriveApp.createFolder('SMU Wushu Assets photos');
   env.g.setup();
   assert.equal(env.props.PHOTO_FOLDER_ID, existing.id);
-  assert.equal(env.drive.folders.length, 1);
+  assert.equal(env.drive.folders.length, 2, 'photos reused, exports created');
   assert.equal(env.ss.toasts.length, 1, 'falls back to a toast');
 });
 
@@ -77,17 +79,31 @@ test('onOpen adds the Wushu Assets menu', () => {
   env.g.onOpen();
   assert.equal(env.ui.menus.length, 1);
   assert.equal(env.ui.menus[0].name, 'Wushu Assets');
-  assert.deepEqual(env.ui.menus[0].items, [['Set up', 'setup'], ['Show API key', 'showApiKey']]);
+  assert.deepEqual(env.ui.menus[0].items, [['Set up', 'setup'], ['Show API key', 'showApiKey'],
+    ['Export now', 'exportNow'], ['Run daily check now', 'dailyJob'], ['Install daily email', 'installDailyTrigger']]);
+  for (const [, fn] of env.ui.menus[0].items) assert.equal(typeof env.g[fn], 'function', fn);
   env.g.setup();
   env.g.showApiKey();
   assert.ok(env.ui.alerts[env.ui.alerts.length - 1][1].includes(env.props.API_KEY));
+});
+
+// ES module syntax at the start of a line; plain words like "the export of" in strings are fine.
+const MODULE_SYNTAX = /^\s*(export|import)\s/m;
+
+test('the module-syntax guard catches real import/export and ignores the words', () => {
+  assert.equal(MODULE_SYNTAX.test(['var a = 1;', 'export function x() {}'].join('\n')), true);
+  assert.equal(MODULE_SYNTAX.test('  export default 1;'), true);
+  assert.equal(MODULE_SYNTAX.test("import { x } from './y.js';"), true);
+  assert.equal(MODULE_SYNTAX.test("var t = 'Compared with the export of ' + d;"), false);
+  assert.equal(MODULE_SYNTAX.test('// the import step runs later'), false);
 });
 
 test('gas/*.js uses only syntax Apps Script V8 runs', () => {
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'gas');
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
     const src = readFileSync(path.join(dir, f), 'utf8');
-    for (const banned of ['?.', '??', 'structuredClone', 'import ', 'require(', 'export ', '.at(', 'Object.hasOwn',
+    assert.equal(MODULE_SYNTAX.test(src), false, `${f} must not use import/export`);
+    for (const banned of ['?.', '??', 'structuredClone', 'require(', '.at(', 'Object.hasOwn',
       'flatMap(', 'Object.fromEntries', 'replaceAll(', '...']) {
       assert.equal(src.includes(banned), false, `${f} must not contain "${banned}"`);
     }

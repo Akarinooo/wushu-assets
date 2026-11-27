@@ -219,11 +219,6 @@ test('server errors come back as JSON with code error, and the lock is released'
   assert.equal(env.lock.held, false);
 });
 
-test('export is a stub for now', () => {
-  const env = ready();
-  assert.deepEqual(post(env, { key: env.key, action: 'export' }), { ok: false, code: 'bad_request', reason: 'Export is not set up yet' });
-});
-
 test('photo.add saves the JPEG to Drive, sets drive_file_id, keeps base64 out of the Log; photo returns it', () => {
   const env = ready();
   sync(env, baseOps().slice(0, 2));
