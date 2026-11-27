@@ -1,0 +1,302 @@
+// The app-facing store. Screens read getState(), listen with subscribe(), and change data only
+// through dispatch(op, data). Changes go to the outbox and are sent by syncNow().
+
+import * as db from './db.js';
+import { loadSettings, writeSettings, currentSettings, isConfigured } from './settings.js';
+import { send } from './transport.js';
+import { blobToBase64, base64ToObjectUrl } from './photos.js';
+import { deriveLocal, planBatches, nextRetryDelay, processResults } from './state-core.js';
+
+const SYNC_EVERY_MS = 60000;
+const BAD_KEY = 'Backend key is wrong. Check Settings.';
+
+let serverSnapshot = null;
+let outbox = []; // [{seq, op}] in send order
+let problems = []; // [{op_id, op, reason, at}]
+let snapshot = null;
+let lastSyncAt = '';
+let syncing = false;
+let lastError = '';
+let keyBlocked = false; // bad key: no automatic syncs until settings change or "Sync now"
+let retryAttempt = 0;
+let retryTimer = null;
+let again = false; // something changed while a sync was running
+let generation = 0; // bumped on reset so an in-flight sync does not write old data
+let started = false;
+const listeners = new Set();
+const photoUrls = new Map();
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+}
+
+function rederive() {
+  snapshot = deriveLocal(serverSnapshot, outbox.map((r) => r.op), nowIso()).snapshot;
+}
+
+function notify() {
+  const s = getState();
+  listeners.forEach((fn) => {
+    try { fn(s); } catch (err) { console.error(err); }
+  });
+}
+
+async function loadFromDb() {
+  serverSnapshot = (await db.getMeta('server_snapshot')) || null;
+  lastSyncAt = (await db.getMeta('last_sync_at')) || '';
+  outbox = (await db.getAll('outbox')).sort((a, b) => a.seq - b.seq);
+  problems = (await db.getAll('problems')).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+function clearRetry() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function scheduleRetry() {
+  retryAttempt += 1;
+  clearRetry();
+  retryTimer = setTimeout(() => { retryTimer = null; syncNow(); }, nextRetryDelay(retryAttempt));
+}
+
+// Automatic sync triggers. The 60 s timer does not cut a backoff wait short.
+function autoSync(reason) {
+  if (keyBlocked || !started) return;
+  if (reason === 'timer' && retryTimer) return;
+  syncNow();
+}
+
+export async function init() {
+  if (started) return getState();
+  await loadSettings();
+  await loadFromDb();
+  rederive();
+  started = true;
+  window.addEventListener('online', () => { retryAttempt = 0; clearRetry(); notify(); autoSync('online'); });
+  window.addEventListener('offline', notify);
+  setInterval(() => { if (document.visibilityState === 'visible') autoSync('timer'); }, SYNC_EVERY_MS);
+  notify();
+  autoSync('init');
+  return getState();
+}
+
+export function getState() {
+  return {
+    snapshot,
+    settings: currentSettings(),
+    pendingCount: outbox.length,
+    problems: problems.slice(),
+    lastSyncAt,
+    online: navigator.onLine,
+    syncing,
+    lastError
+  };
+}
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+// Validate against the local snapshot, then queue. Returns {ok, reason, warning}.
+export async function dispatch(opName, data, { photoBlob } = {}) {
+  const at = nowIso();
+  const op = { op_id: uuid(), at, by: currentSettings().userName || '', op: opName, data: structuredClone(data) };
+  const v = globalThis.Domain.validateOp(snapshot, op, at);
+  if (!v.ok) return { ok: false, reason: v.reason, warning: '' };
+  if (opName === 'photo.add') {
+    if (!photoBlob) return { ok: false, reason: 'Take a photo first.', warning: '' };
+    await db.put('photos', { photo_id: op.data.photo.photo_id, blob: photoBlob, uploaded: false });
+  }
+  const seq = await db.put('outbox', { op });
+  outbox.push({ seq, op });
+  rederive();
+  notify();
+  autoSync('dispatch');
+  return { ok: true, reason: '', warning: v.warning || '' };
+}
+
+// A photo.add op travels with its JPEG; the stored op never holds the base64.
+async function withPhoto(op) {
+  if (op.op !== 'photo.add') return op;
+  const rec = await db.get('photos', op.data.photo.photo_id);
+  if (!rec || !rec.blob) return op;
+  return Object.assign({}, op, { data: Object.assign({}, op.data, { jpeg_base64: await blobToBase64(rec.blob) }) });
+}
+
+async function storeServer(res, gen) {
+  if (gen !== generation) return;
+  if (res.snapshot) {
+    serverSnapshot = res.snapshot;
+    await db.putMeta('server_snapshot', serverSnapshot);
+  }
+  if (gen !== generation) return;
+  lastSyncAt = res.server_time || nowIso();
+  await db.putMeta('last_sync_at', lastSyncAt);
+}
+
+// Failed answer from the server ({ok:false, code, reason}).
+function handleFailure(res) {
+  const code = res && res.code;
+  if (code === 'bad_key') {
+    keyBlocked = true;
+    clearRetry();
+    lastError = BAD_KEY;
+    return;
+  }
+  lastError = code === 'busy' ? '' : (res && res.reason) || 'Sync failed. Will try again.';
+  scheduleRetry();
+}
+
+async function applyBatchResult(batch, res, gen) {
+  const { remove, problems: probs } = processResults(batch, res.results);
+  if (gen !== generation) return;
+  const problemIds = new Set(probs.map((p) => p.op.op_id));
+  const at = nowIso();
+  for (const p of probs) {
+    const row = { op_id: p.op.op_id, op: p.op, reason: p.reason, at };
+    if (gen !== generation) return;
+    await db.put('problems', row);
+    problems = problems.filter((x) => x.op_id !== row.op_id).concat([row]);
+  }
+  const removeSet = new Set(remove);
+  for (const rec of outbox.filter((r) => removeSet.has(r.op.op_id))) {
+    if (gen !== generation) return;
+    await db.del('outbox', rec.seq);
+    if (rec.op.op === 'photo.add' && !problemIds.has(rec.op.op_id)) {
+      const ph = await db.get('photos', rec.op.data.photo.photo_id);
+      if (ph && gen === generation) await db.put('photos', Object.assign({}, ph, { uploaded: true }));
+    }
+  }
+  outbox = outbox.filter((r) => !removeSet.has(r.op.op_id));
+  if (gen !== generation) return;
+  await storeServer(res, gen);
+}
+
+// Send the outbox (or pull when it is empty). Safe to call any time.
+export async function syncNow() {
+  if (syncing) { again = true; return; }
+  if (!isConfigured()) return;
+  keyBlocked = false;
+  clearRetry();
+  syncing = true;
+  again = false;
+  notify();
+  const gen = generation;
+  let failed = false;
+  try {
+    if (outbox.length === 0) {
+      const res = await send({ action: 'pull' });
+      if (gen !== generation) return;
+      if (!res || !res.ok) { failed = true; handleFailure(res); return; }
+      await storeServer(res, gen);
+    } else {
+      const batches = planBatches(outbox.map((r) => r.op));
+      for (const batch of batches) {
+        const ops = await Promise.all(batch.map(withPhoto));
+        const res = await send({ action: 'sync', ops });
+        if (gen !== generation) return;
+        if (!res || !res.ok) { failed = true; handleFailure(res); return; }
+        await applyBatchResult(batch, res, gen);
+        if (gen !== generation) return;
+        rederive();
+        notify();
+      }
+    }
+    retryAttempt = 0;
+    lastError = '';
+  } catch (err) {
+    if (gen === generation) {
+      failed = true;
+      lastError = err && err.offline ? '' : (err && err.message) || 'Sync failed. Will try again.';
+      scheduleRetry();
+    }
+  } finally {
+    syncing = false;
+    rederive();
+    notify();
+    if (again && !failed) { again = false; syncNow(); }
+  }
+}
+
+export async function dismissProblem(opId) {
+  const p = problems.find((x) => x.op_id === opId);
+  await db.del('problems', opId);
+  if (p && p.op && p.op.op === 'photo.add' && p.op.data && p.op.data.photo) {
+    await db.del('photos', p.op.data.photo.photo_id);
+  }
+  problems = problems.filter((x) => x.op_id !== opId);
+  notify();
+}
+
+// Save settings. With {reset: true} (caller confirmed) all local data is cleared:
+// server snapshot, outbox, photos, sync problems and last sync time.
+export async function saveSettings(s, { reset = false } = {}) {
+  await writeSettings(s);
+  keyBlocked = false;
+  lastError = '';
+  retryAttempt = 0;
+  clearRetry();
+  if (reset) {
+    generation += 1;
+    await db.del('meta', 'server_snapshot');
+    await db.del('meta', 'last_sync_at');
+    await db.clear('outbox');
+    await db.clear('photos');
+    await db.clear('problems');
+    serverSnapshot = null;
+    outbox = [];
+    problems = [];
+    lastSyncAt = '';
+    photoUrls.forEach((u) => URL.revokeObjectURL(u));
+    photoUrls.clear();
+  }
+  rederive();
+  notify();
+  autoSync('settings');
+  return getState();
+}
+
+// Object URL for a photo row: the local copy if we have it, else fetched from the backend.
+// Returns null when offline or not found.
+export async function getPhotoUrl(photo) {
+  const id = photo && photo.photo_id;
+  if (!id) return null;
+  if (photoUrls.has(id)) return photoUrls.get(id);
+  let url = null;
+  const rec = await db.get('photos', id);
+  if (rec && rec.blob) {
+    url = URL.createObjectURL(rec.blob);
+  } else {
+    if (!isConfigured() || !navigator.onLine) return null;
+    try {
+      const res = await send({ action: 'photo', photo_id: id });
+      if (res && res.ok && res.photo && res.photo.base64) url = base64ToObjectUrl(res.photo.base64, res.photo.mime);
+    } catch (err) {
+      return null;
+    }
+  }
+  if (url) photoUrls.set(id, url);
+  return url;
+}
+
+// Ping the backend. Pass settings to test them before saving. Returns {ok, reason}.
+export async function testConnection(s) {
+  try {
+    const res = await send({ action: 'ping' }, s ? Object.assign({}, currentSettings(), s) : undefined);
+    if (res && res.ok) return { ok: true, reason: '' };
+    if (res && res.code === 'bad_key') return { ok: false, reason: BAD_KEY };
+    return { ok: false, reason: (res && res.reason) || 'The backend did not answer properly.' };
+  } catch (err) {
+    return { ok: false, reason: err.offline ? 'No connection to the backend.' : err.message };
+  }
+}
