@@ -21,6 +21,12 @@ tests/ — node --test unit tests
 .github/workflows/pages.yml — GitHub Pages deploy
 tests/helpers.js — loadDomain(): runs shared/domain.js in a Node vm context
 tests/smoke.test.js — smoke test that Domain loads
+tests/fixtures.js — test fixture builders (types, items, loans, ...), plain() and deepFreeze()
+tests/domain.tags.test.js — tag parsing, next free number, SSU tagging rule (R3)
+tests/domain.status.test.js — item status, summary, lists, search, stock check, disposal readiness
+tests/domain.ops.test.js — validateOp/applyOp for every op, valid and invalid paths
+tests/domain.export.test.js — Assets/Disposal layouts, export records diff, daily digest
+tests/domain.source.test.js — checks domain.js has no syntax Apps Script cannot run
 gas/appsscript.json — Apps Script manifest (time zone, web app settings)
 app/manifest.webmanifest — PWA manifest
 app/icons/icon.svg — app icon
