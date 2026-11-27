@@ -32,3 +32,4 @@ app/manifest.webmanifest — PWA manifest
 app/icons/icon.svg — app icon
 package.json — npm scripts only, no dependencies
 docs/DOMAIN_API.md — Domain function signatures and op rules (contract for app, server, tests)
+docs/SYNC_API.md — phone ↔ Apps Script request/response contract
