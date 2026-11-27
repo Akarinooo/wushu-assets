@@ -3,7 +3,7 @@
 
 Usage: python tools/make_tagging_sheet.py "<workbook.xlsx>" out/
 
-Reads the workbook read-only. Writes out/tagging_sheet.html and out/seed.csv.
+Reads the workbook read-only. Writes out/tagging_sheet.html, out/seed.csv and out/safety.csv.
 Never commit the workbook or anything in out/ (the repo is public).
 """
 import csv
@@ -28,7 +28,12 @@ FOUND_ROWS = 15
 CSV_COLUMNS = [
     "row_kind", "type_name", "section", "unit", "tag", "loanability", "price_text",
     "first_inventory", "storage", "purpose", "old_remark", "result", "condition",
-    "parts_missing", "notes", "disposal_date", "disposal_reason",
+    "parts_missing", "notes", "disposal_date", "disposal_reason", "count",
+]
+# Safety tab header as shown in the workbook (B1:J1), without the line breaks.
+SAFETY_HEADER = [
+    "Item", "Quantity", "Contents/Remarks", "Date of First Inventory", "Asset Identification No.",
+    "Vendor/Brand/Product Model No.", "Approximate Price", "Storage Location", "Purpose",
 ]
 
 
@@ -125,6 +130,13 @@ def read_disposal(ws):
             "storage": clean(merged_value(ws, r, 9)),
             "reason": clean(merged_value(ws, r, 10)),
         })
+        # Rows of one disposal group often have only the tag filled (cells not merged):
+        # inherit the group's values from the row above when this row has no item name.
+        if len(rows) > 1 and not clean(ws.cell(r, 1).value):
+            prev = rows[-2]
+            for k in ("type_name", "remark", "first_inventory", "disposal_date", "price", "storage", "reason"):
+                if not rows[-1][k]:
+                    rows[-1][k] = prev[k]
     return rows
 
 
@@ -147,7 +159,7 @@ def read_aem(wb, sheet):
 
 # ---------------------------------------------------------------- seed CSV
 
-def build_seed(blocks, pending, disposed):
+def build_seed(blocks, pending, disposed, reserved):
     pending_tags = {t for p in pending for t in p["tags"]}
     by_name = {b["name"].lower(): b for b in blocks}
     rows = []
@@ -188,8 +200,42 @@ def build_seed(blocks, pending, disposed):
             tag=x["tag"], price_text=x["price"], first_inventory=x["first_inventory"],
             storage=x["storage"], old_remark=x["remark"],
             disposal_date=x["disposal_date"], disposal_reason=x["reason"]))
+    for t in reserved:
+        rows.append(row("reserved", tag=t))
     for _ in range(FOUND_ROWS):
         rows.append(row("found_not_listed"))
+    return rows
+
+
+# ---------------------------------------------------------------- Safety CSV
+
+def safety_text(cell):
+    """A cell as the sheet shows it: dates dd/mm/yyyy, whole numbers without .0."""
+    v = cell.value
+    if v is None:
+        return ""
+    if isinstance(v, (datetime.datetime, datetime.date)):
+        return v.strftime("%d/%m/%Y")
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return re.sub(r"\s+", " ", str(v)).strip()
+
+
+def read_safety(ws):
+    """Safety tab B1:J<last row with data>. Merged cells: value on the first row, later rows blank
+    (openpyxl already returns None for the non-top-left cells of a merge)."""
+    got = [clean(ws.cell(1, c).value) for c in range(2, 11)]
+    if [g.replace(" ", "") for g in got] != [h.replace(" ", "") for h in SAFETY_HEADER]:
+        print(f"WARNING: Safety header differs from the expected one: {got}", file=sys.stderr)
+    last = 1
+    for r in range(2, ws.max_row + 1):
+        if any(ws.cell(r, c).value not in (None, "") for c in range(2, 11)):
+            last = r
+    rows = [SAFETY_HEADER[:]]
+    for r in range(2, last + 1):
+        rows.append([safety_text(ws.cell(r, c)) for c in range(2, 11)])
     return rows
 
 
@@ -388,12 +434,23 @@ def main(argv):
     if dup:
         print(f"WARNING: duplicate tags on Assets: {sorted(dup)}", file=sys.stderr)
 
-    seed = build_seed(blocks, pending, disposed)
+    reserved = known.get("reserved_tags", [])
+    for t in reserved:
+        if not TAG_RE.match(t):
+            raise SystemExit(f"known_state: bad reserved tag {t}")
+    disposed_tags = [x["tag"] for x in disposed]
+    clash = set(reserved) & set(disposed_tags)
+    if clash:
+        print(f"WARNING: reserved tags appear on Disposal: {sorted(clash)}", file=sys.stderr)
+    seed = build_seed(blocks, pending, disposed, reserved)
+    safety = read_safety(wb["Safety"])
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / "seed.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
         w.writeheader()
         w.writerows(seed)
+    with open(out_dir / "safety.csv", "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(safety)
 
     counts = {}
     for r in seed:
@@ -404,7 +461,8 @@ def main(argv):
     print(f"Blocks: {len(blocks)}; tags on Assets: {len(all_listed)}")
     print("seed.csv rows: " + ", ".join(f"{k}={v}" for k, v in counts.items()) + f", total={len(seed)}")
     print(f"AEM lines (non-safety): {len(aem)}")
-    print(f"Wrote {out_dir / 'tagging_sheet.html'} and {out_dir / 'seed.csv'}")
+    print(f"safety.csv rows: {len(safety) - 1} (plus header)")
+    print(f"Wrote {out_dir / 'tagging_sheet.html'}, {out_dir / 'seed.csv'} and {out_dir / 'safety.csv'}")
     return 0
 
 

@@ -164,6 +164,7 @@ function onOpen() {
     .addItem('Export now', 'exportNow')
     .addItem('Run daily check now', 'dailyJob')
     .addItem('Install daily email', 'installDailyTrigger')
-    // ---- Later tasks add their menu items here: Load seed (task 8).
+    .addItem('Check seed', 'checkSeed')
+    .addItem('Load seed', 'loadSeed')
     .addToUi();
 }
