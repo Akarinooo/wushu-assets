@@ -1,0 +1,11 @@
+{
+  "name": "SMU Wushu Assets",
+  "short_name": "Wushu Assets",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#9b1c1c",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

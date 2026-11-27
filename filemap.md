@@ -17,3 +17,10 @@ tools/build-gas.mjs — copies gas + domain into gas-dist/
 tools/make_tagging_sheet.py — 1 Dec printable sheet + seed CSV
 tests/ — node --test unit tests
 .github/workflows/pages.yml — GitHub Pages deploy
+tests/helpers.js — loadDomain(): runs shared/domain.js in a Node vm context
+tests/smoke.test.js — smoke test that Domain loads
+gas/appsscript.json — Apps Script manifest (time zone, web app settings)
+app/manifest.webmanifest — PWA manifest
+app/icons/icon.svg — app icon
+package.json — npm scripts only, no dependencies
+docs/DOMAIN_API.md — Domain function signatures and op rules (contract for app, server, tests)
