@@ -80,7 +80,7 @@ test('onOpen adds the Wushu Assets menu', () => {
   assert.equal(env.ui.menus.length, 1);
   assert.equal(env.ui.menus[0].name, 'Wushu Assets');
   assert.deepEqual(env.ui.menus[0].items, [['Set up', 'setup'], ['Show API key', 'showApiKey'],
-    ['Export now', 'exportNow'], ['Run daily check now', 'dailyJob'], ['Install daily email', 'installDailyTrigger'],
+    ['Export now', 'exportNow'], ['Run check now', 'dailyJob'], ['Install monthly email', 'installMonthlyTrigger'],
     ['Check seed', 'checkSeed'], ['Load seed', 'loadSeed']]);
   for (const [, fn] of env.ui.menus[0].items) assert.equal(typeof env.g[fn], 'function', fn);
   env.g.setup();

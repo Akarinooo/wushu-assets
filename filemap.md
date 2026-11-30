@@ -57,7 +57,7 @@ gas/Schema.js — SCHEMA (tab headers), setup() (tabs, text format, settings, AP
 gas/Store.js — readSnapshot(), writeChangedTables(), appendLog(), findLoggedResult() over the Sheet tabs
 gas/Api.js — doPost router (ping, pull, sync, photo, export), key check, idempotent op apply, doGet
 gas/Export.js — runExport_: Drive spreadsheet (Assets, Safety, Disposal, Loanables, Changes), records file, Exports row; exportNow menu
-gas/Daily.js — dailyJob (borrower purge + Log scrub + one summary email), install/removeDailyTrigger
+gas/Daily.js — dailyJob (borrower purge + Log scrub + one summary email), install{Daily,Monthly}Trigger, removeDailyTrigger
 gas/Seed.js — checkSeed/loadSeed menu items: validate the imported Seed tab, write "Seed issues", one-time load of Types/Items/Disposals/reserved numbers
 tests/gas-fakes.js — in-memory Apps Script fakes (Sheets, Drive, Properties, Lock, Mail, triggers, ...) and loadGas()
 tests/gas.schema.test.js — setup()/onOpen and gas/*.js syntax check

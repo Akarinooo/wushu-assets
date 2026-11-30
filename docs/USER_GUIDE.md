@@ -13,7 +13,7 @@ The app answers three questions at any time, from your phone, even in the store 
 It also:
 
 - **Makes the SSU asset list.** One tap creates a Google Sheet in the SSU "Assets" layout, plus the Safety, Disposal and Loanables lists and a "Changes" list. See "Export" below.
-- **Sends reminders.** A daily email lists items that need a tag soon, loans that are overdue, and disposals that have been waiting 14 days or more. No email is sent on a quiet day.
+- **Sends reminders.** On the 1st of each month an email lists items still waiting for a tag, loans that are overdue, and disposals that have been waiting 14 days or more. No email is sent if there is nothing to report. Because it is monthly, check the app's Home screen for items to tag within the week.
 
 ### SSU rules the app follows for you
 
@@ -21,7 +21,7 @@ It also:
 - **Never reuse a number.** A number stays taken forever, even after the item is disposed. The app suggests the next free number and refuses a used one.
 - **Which items need a tag.** Items that last a year or more, or cost $50 or more, get their own tag. A bulk purchase of $250 or more may share one tag if each piece costs under $50. The app tells you which applies.
 - **The $1000 form.** A purchase of $1000 or more (one item or a bulk buy) also needs the "$1000 SSU Asset Tagging Form". The app reminds you when you add the purchase. After you send the form, open the item and tap "Record $1000 form sent", pick the date (it starts at today) and tap "Save date". The item page then shows the date next to "$1000 form". Items priced at $1000 or more show this row and button.
-- **Tag within 7 days.** A new item must be tagged within 7 days of receiving it. Until then it has a temporary number (`NEW-01`, `NEW-02`...). The app shows a warning, and the daily email lists items due soon or late.
+- **Tag within 7 days.** A new item must be tagged within 7 days of receiving it. Until then it has a temporary number (`NEW-01`, `NEW-02`...). The app shows a warning, and the monthly email lists any still not tagged.
 - **Disposal only after approval.** An item can be marked disposed only after all the disposal steps are done, ending with SSU approval. Until then it stays on the asset list as "pending disposal approval". Lost items also stay on the list until a disposal is approved.
 
 ## How it works

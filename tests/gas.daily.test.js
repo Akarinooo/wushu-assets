@@ -165,3 +165,15 @@ test('installDailyTrigger leaves exactly one 08:00 trigger after two calls; remo
   env.g.removeDailyTrigger();
   assert.equal(env.triggers.length, 0);
 });
+
+test('installMonthlyTrigger replaces a daily trigger with one on the 1st at 08:00', () => {
+  const env = ready();
+  env.g.installDailyTrigger();
+  env.g.installMonthlyTrigger();
+  env.g.installMonthlyTrigger();
+  assert.equal(env.triggers.length, 1);
+  assert.equal(env.triggers[0].getHandlerFunction(), 'dailyJob');
+  assert.equal(env.triggers[0].onMonthDay, 1);
+  assert.equal(env.triggers[0].everyDays, undefined);
+  assert.equal(env.triggers[0].atHour, 8);
+});

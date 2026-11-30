@@ -86,8 +86,8 @@ What each permission is for:
 |---|---|
 | See and edit your spreadsheets | Saving items, loans and stock checks in this Sheet. |
 | See, edit, create and delete your Drive files | Photos and exports go in two folders it creates: "SMU Wushu Assets photos" and "SMU Wushu Assets exports". |
-| Send email as you | The daily reminder email, sent to you. |
-| Connect to an external service / run when you are not present | The phone app talks to it, and the daily email runs by itself. |
+| Send email as you | The monthly reminder email, sent to you. |
+| Connect to an external service / run when you are not present | The phone app talks to it, and the monthly email runs by itself. |
 
 ### A5. Deploy it so phones can reach it
 
@@ -122,16 +122,16 @@ The URL stays the same.
 
 ---
 
-## B. Daily email
+## B. Monthly email
 
-The backend can email you each morning with things to check: items that need a tag soon, overdue loans and disposals waiting too long. It sends nothing on days with nothing to report. It also deletes the details of borrowers 6 months after their last return.
+The backend can email you on the 1st of each month with things to check: items that need a tag soon, overdue loans and disposals waiting too long. It sends nothing in a month with nothing to report. It also deletes the details of borrowers 6 months after their last return.
 
-1. In the Sheet, click "Wushu Assets" then "Install daily email".
-2. A box says "Daily email on". It runs around 8 am Singapore time every day.
+1. In the Sheet, click "Wushu Assets" then "Install monthly email".
+2. A box says "Monthly email on". It runs on the 1st of every month around 8 am Singapore time. (Developers: `installDailyTrigger` in the script switches it to every day.)
 
 By default the email goes to your Google address. To send it to someone else, open the "Settings" tab in the Sheet and change the value next to `email_to`.
 
-To test it now, click "Wushu Assets" then "Run daily check now". You only get an email if there is something to report.
+To test it now, click "Wushu Assets" then "Run check now". You only get an email if there is something to report.
 
 ---
 
