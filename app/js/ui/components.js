@@ -59,9 +59,10 @@ export function statusChips(status) {
   return out;
 }
 
-// One button row per item: short tag, type name, chips, optional extra line.
-export function itemRow(snap, item, status, extra, href) {
+// One button row per item: optional thumbnail, short tag, type name, chips, optional extra line.
+export function itemRow(snap, item, status, extra, href, thumb) {
   return h('button', { type: 'button', class: 'item-row', onclick: () => go(href || itemHash(item.tag)) },
+    thumb || null,
     h('span', { class: 'item-tag mono' }, D().shortTag(item.tag)),
     h('span', { class: 'item-main' },
       h('span', { class: 'item-type' }, typeName(snap, item.type_id)),
@@ -135,8 +136,11 @@ export async function runOp(op, data, err, extra) {
 
 // ---- Form bits ----
 
+// A <label> only around a real form control: a label around a group of buttons would press
+// the first button when the label text is tapped.
 export function field(label, input, hint) {
-  return h('label', { class: 'field' },
+  const control = input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement;
+  return h(control ? 'label' : 'div', control ? { class: 'field' } : { class: 'field', role: 'group', 'aria-label': label },
     h('span', { class: 'field-label' }, label),
     input,
     hint ? h('span', { class: 'hint' }, hint) : null);
@@ -186,6 +190,41 @@ export async function savePhoto(tag, file, kind, caption) {
   return dispatch('photo.add', { photo }, { photoBlob: blob });
 }
 
+// Opens the camera (or the photo picker). Resolves with the File, or null when cancelled.
+// Call it straight from a tap, before any await, or phones may block the camera.
+// The input sits hidden in <body> while it waits; a newer call drops an older one.
+let dropPending = null;
+export function pickPhotoFile() {
+  if (dropPending) dropPending();
+  return new Promise((resolve) => {
+    const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input camera-input', 'aria-hidden': 'true', tabindex: '-1' });
+    let done = false;
+    const finish = (file) => {
+      if (done) return;
+      done = true;
+      if (dropPending === drop) dropPending = null;
+      input.remove();
+      resolve(file || null);
+    };
+    const drop = () => finish(null);
+    dropPending = drop;
+    input.addEventListener('change', () => finish(input.files && input.files[0]));
+    input.addEventListener('cancel', () => finish(null));
+    document.body.append(input);
+    input.click();
+  });
+}
+
+// Camera, then compress and save the photo on this phone. Resolves {ok, reason, cancelled}.
+export async function capturePhoto({ tag, kind = 'evidence', caption = '' }) {
+  const file = await pickPhotoFile();
+  if (!file) return { ok: false, reason: '', cancelled: true };
+  const res = await savePhoto(tag, file, kind, caption);
+  if (res.ok) toast('Photo saved on this phone');
+  else toast('Photo not saved: ' + res.reason);
+  return res;
+}
+
 // Sheet: pick a photo, kind and caption, then save.
 export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } = {}) {
   openSheet('Add photo', (close) => {
@@ -220,4 +259,33 @@ export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } =
     }, 'Save photo');
     return [input, pick, preview, field('What it shows', kind), field('Caption', caption), err, save];
   }, { onClose });
+}
+
+// ---- Icons (simple line drawings, decorative: the button or tab carries the words) ----
+
+export const ICONS = {
+  camera: 'M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  check: 'M4 4h16v16H4zM8 12l3 3 5-6',
+  find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L21 21',
+  more: 'M4 6h16M4 12h16M4 18h16'
+};
+
+export function icon(d, size = 20) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.8');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
 }

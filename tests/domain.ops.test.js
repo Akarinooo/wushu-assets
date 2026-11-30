@@ -211,7 +211,7 @@ test('stock.start, stock.mark, stock.finish', () => {
   assert.deepEqual(out.stockScans.map((x) => x.note), ['', 'blue fan']);
 
   const m = D.validateOp(out, op('stock.mark', { check_id: 'C1', tag: T('18-099'), kind: 'listed' }), NOW);
-  assert.equal(m.reason, 'Not on the list. Use Add number.');
+  assert.equal(m.reason, 'Not on the list. Use Something not on the list.');
   rejects(out, op('stock.mark', { check_id: 'C1', tag: T('18-002'), kind: 'unlisted' }), /Already on the list/);
   rejects(out, op('stock.mark', { check_id: 'C1', tag: 'xx', kind: 'unlisted' }), /like 18-050/);
   rejects(out, op('stock.mark', { check_id: 'C1', tag: '', kind: 'unmarked', note: '' }), /Say what/);
@@ -266,6 +266,17 @@ test('photo.add', () => {
   rejects(out, op('photo.add', { photo: { photo_id: 'p1', tag: T('18-002'), kind: 'damage' } }), /already exists/);
   rejects(s, op('photo.add', { photo: { photo_id: 'p2', tag: T('18-999'), kind: 'damage' } }), /No item/);
   rejects(s, op('photo.add', { photo: { photo_id: 'p2', tag: T('18-002'), kind: 'selfie' } }), /Photo kind/);
+});
+
+test('photo.add: loose evidence photo with no item needs a caption', () => {
+  const s = frozen();
+  const out = D.applyOp(s, op('photo.add', { photo: { photo_id: 'p1', tag: '', kind: 'evidence', caption: 'Not on list: Carpet: blue' } }), NOW);
+  assert.equal(out.photos[0].tag, '');
+  assert.equal(out.photos[0].caption, 'Not on list: Carpet: blue');
+  rejects(s, op('photo.add', { photo: { photo_id: 'p2', tag: '', kind: 'evidence', caption: '  ' } }), /Say what the photo shows/);
+  for (const kind of ['condition', 'damage', 'disposal']) {
+    rejects(s, op('photo.add', { photo: { photo_id: 'p3', tag: '', kind, caption: 'x' } }), /No item/);
+  }
 });
 
 test('borrower.purge', () => {

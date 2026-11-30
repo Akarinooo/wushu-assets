@@ -32,20 +32,51 @@ export function render(view, p) {
   const err = errorLine();
 
   // --- Borrower picker ---
-  const search = h('input', { type: 'search', placeholder: 'Search name or contact', autocomplete: 'off' });
+  const search = h('input', { type: 'search', placeholder: 'Type a name or contact', autocomplete: 'off', 'aria-label': 'Find borrower by name or contact' });
   const results = h('div', { class: 'pick-list' });
+  const recentBox = h('div', { class: 'stack' });
+  // Last 5 different borrowers by loan date, newest first.
+  function recent(snap) {
+    const live = new Map((snap.borrowers || []).filter((b) => !b.purged_at).map((b) => [String(b.borrower_id), b]));
+    const out = [];
+    (snap.loans || []).slice().sort((a, b) => (a.out_at < b.out_at ? 1 : -1)).forEach((l) => {
+      const b = live.get(String(l.borrower_id));
+      if (b && !out.includes(b) && out.length < 5) out.push(b);
+    });
+    return out;
+  }
+  const choose = (b) => { selected = b.borrower_id; renderResults(); };
+  let matches = [];
   function renderResults() {
+    const snap = getState().snapshot;
     const q = search.value.trim().toLowerCase();
-    const list = (getState().snapshot.borrowers || [])
+    const rec = recent(snap);
+    const picked = (snap.borrowers || []).find((b) => b.borrower_id === selected);
+    fill(recentBox, !q && rec.length ? [
+      h('p', { class: 'hint' }, 'Recent'),
+      h('div', { class: 'chips pick-chips' }, rec.map((b) => h('button', {
+        type: 'button', class: 'filter-chip', 'aria-pressed': String(b.borrower_id === selected), onclick: () => choose(b)
+      }, b.name)))
+    ] : null);
+    const words = q.split(/\s+/).filter(Boolean);
+    matches = (snap.borrowers || [])
       .filter((b) => !b.purged_at)
-      .filter((b) => !q || String(b.name).toLowerCase().includes(q) || String(b.contact).toLowerCase().includes(q))
+      .filter((b) => words.every((w) => (String(b.name) + ' ' + String(b.contact)).toLowerCase().includes(w)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)))
       .slice(0, 20);
-    fill(results, list.length ? list.map((b) => h('button', {
-      type: 'button', class: 'pick', 'aria-pressed': String(b.borrower_id === selected),
-      onclick: () => { selected = b.borrower_id; renderResults(); }
-    }, h('span', { class: 'strong' }, b.name), h('span', { class: 'hint' }, b.contact))) : empty(q ? 'No one by that name' : 'No borrowers yet'));
+    if (!q && rec.length) {
+      fill(results, picked && !rec.includes(picked) ? pickRow(picked) : null);
+      return;
+    }
+    fill(results, matches.length ? matches.map(pickRow) : empty(q ? 'No one by that name. Tap "New borrower".' : 'No borrowers yet'));
   }
+  function pickRow(b) {
+    return h('button', {
+      type: 'button', class: 'pick', 'aria-pressed': String(b.borrower_id === selected),
+      onclick: () => choose(b)
+    }, h('span', { class: 'strong' }, (b.borrower_id === selected ? '✓ ' : '') + b.name), h('span', { class: 'hint' }, b.contact));
+  }
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && matches.length) { e.preventDefault(); choose(matches[0]); } });
   search.addEventListener('input', renderResults);
 
   // --- New borrower ---
@@ -57,7 +88,7 @@ export function render(view, p) {
     field('Phone or Telegram handle', contact),
     h('label', { class: 'tick-row' }, consent, h('span', null, PDPA)));
 
-  const pickWrap = h('div', { class: 'stack' }, search, results);
+  const pickWrap = h('div', { class: 'stack' }, search, recentBox, results);
   const modeBtn = h('button', { type: 'button', class: 'btn' }, 'New borrower');
   modeBtn.addEventListener('click', () => {
     mode = mode === 'pick' ? 'new' : 'pick';
@@ -68,11 +99,11 @@ export function render(view, p) {
   });
 
   // --- Purpose ---
-  const other = h('input', { type: 'text', placeholder: 'What for?', autocomplete: 'off', hidden: true });
+  const other = h('input', { type: 'text', placeholder: 'What for?', autocomplete: 'off', hidden: true, 'aria-label': 'Other purpose' });
   const purpose = toggleGroup(PURPOSES, 'Training', (v) => { other.hidden = v !== 'Other'; }, 'toggles-2');
 
   // --- Due date ---
-  const due = h('input', { type: 'date', value: plusDays(today(), 7) });
+  const due = h('input', { type: 'date', value: plusDays(today(), 7), 'aria-label': 'Due back date' });
   const quick = h('div', { class: 'quick' }, [1, 7, 14].map((n) => h('button', {
     type: 'button', class: 'btn small', onclick: () => { due.value = plusDays(today(), n); }
   }, '+' + n + (n === 1 ? ' day' : ' days'))));

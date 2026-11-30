@@ -9,7 +9,7 @@ docs/PLAN.md — task list and status
 app/ — the phone web app (GitHub Pages serves this)
 app/index.html — app shell
 app/css/app.css — design tokens and all styles
-app/js/main.js — boot, hash routes, top bar (back, title, sync pill), re-render on data change
+app/js/main.js — boot, hash routes, top bar (back, title, sync pill), bottom tabs (Home, Stock check, Find, More), re-render on data change
 app/js/state.js — app-facing store: getState/subscribe/dispatch, outbox sync, retry, photos
 app/js/state-core.js — pure helpers: deriveLocal, planBatches, nextRetryDelay, processResults
 app/js/db.js — IndexedDB wrapper (meta, outbox, photos, problems, demo stores)
@@ -20,16 +20,19 @@ app/js/demo-data.js — demo seed data built relative to now (tags only)
 app/js/photos.js — photo compression and base64 helpers
 app/js/ui/ — one file per screen
 app/js/ui/dom.js — h() element builder (text only, no innerHTML), fmtDate/fmtTime, today/plusDays, go/replace, uuid, money
-app/js/ui/components.js — chips, itemRow, sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet
+app/js/ui/components.js — chips, itemRow (optional thumbnail), sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet, pickPhotoFile/capturePhoto (camera), line icons
+app/js/ui/pickers.js — thumbnails (newest photo per item/type), autocomplete find box, type picker grid, new type sheet
 app/js/ui/setup.js — #/setup: name, demo data or Google Sheet connection
-app/js/ui/home.js — #/: find box, counts, banners, main actions
+app/js/ui/home.js — #/: find box (autocomplete; #/?find=1 focuses it), Identify by photo, counts, banners, main actions
 app/js/ui/list.js — #/list/:filter (store, loan, issues, all) grouped by type
-app/js/ui/item.js — #/item/:tag: status, details, actions, photos, loan history
-app/js/ui/checkout.js — #/checkout/:tag: borrower (with PDPA consent), purpose, due date
+app/js/ui/item.js — #/item/:tag: status, details, actions, photos, loan history; assignTagSheet (NEW item → number)
+app/js/ui/checkout.js — #/checkout/:tag: borrower (recent chips, search, PDPA consent), purpose, due date
 app/js/ui/return.js — #/return/:tag: condition, note, photo
-app/js/ui/stock.js — #/stock: start, tick tags by type, add number, unmarked item, finish
+app/js/ui/stock.js — #/stock: start, sticky progress + find box, section filter, tick tags by type (photo on tick), next number to write, something not on the list, finish
+app/js/ui/identify.js — #/identify: photo → type → number to write (ticks + attaches photo); ?type= skips to the number
+app/js/ui/extra.js — #/extra: not on the list: photo, type, condition, note → new NEW-xx item or note only (loose photo)
 app/js/ui/stock-result.js — #/stock/result/:id: found, on loan, possibly missing, not on the list
-app/js/ui/purchase.js — #/purchase: new items, SSU tag rule box, tag now or later, new type
+app/js/ui/purchase.js — #/purchase: new items (type picker), SSU tag rule box, tag now or later
 app/js/ui/disposals.js — #/disposals: items with a disposal in progress
 app/js/ui/disposal.js — #/disposal/:tag: disposal steps in order, mark disposed
 app/js/ui/export.js — #/export: create export, show changes

@@ -19,6 +19,9 @@ import * as disposal from './ui/disposal.js';
 import * as exportScreen from './ui/export.js';
 import * as problems from './ui/problems.js';
 import * as settings from './ui/settings.js';
+import * as identify from './ui/identify.js';
+import * as extra from './ui/extra.js';
+import { openSheet, icon, ICONS } from './ui/components.js';
 
 const ROUTES = [
   [/^\/setup$/, setup, []],
@@ -34,11 +37,14 @@ const ROUTES = [
   [/^\/disposal\/([^/]+)$/, disposal, ['tag']],
   [/^\/export$/, exportScreen, []],
   [/^\/problems$/, problems, []],
-  [/^\/settings$/, settings, []]
+  [/^\/settings$/, settings, []],
+  [/^\/identify$/, identify, []],
+  [/^\/extra$/, extra, []]
 ];
 
 const view = document.getElementById('view');
 const topbar = document.getElementById('topbar');
+const bottomnav = document.getElementById('bottomnav');
 let current = null; // {mod, params, cleanup, hash}
 
 function parse(hash) {
@@ -79,6 +85,42 @@ function renderTopbar() {
   fill(topbar, back, h('h1', { class: 'title' }, title), pill);
 }
 
+// Bottom tabs: Home, Stock check, Find (Home with the find box focused), More.
+function moreSheet() {
+  const st = getState();
+  openSheet('More', (close) => [h('nav', { class: 'stack', 'aria-label': 'More' },
+    [['#/disposals', 'Disposals'], ['#/export', 'Export'], ['#/settings', 'Settings'],
+      ['#/problems', 'Not saved' + (st.problems.length ? ' (' + st.problems.length + ')' : '')]]
+      .map(([href, label]) => h('a', { class: 'btn', href, onclick: () => close() }, label)))]);
+}
+
+function tabOf(mod, hash) {
+  if (mod === home) return /[?&]find=/.test(hash) ? 'find' : 'home';
+  if (mod === stock || mod === stockResult || mod === identify || mod === extra) return 'stock';
+  if (mod === disposals || mod === disposal || mod === exportScreen || mod === settings || mod === problems) return 'more';
+  return '';
+}
+
+function renderNav() {
+  if (!bottomnav || !current) return;
+  const hide = current.mod === setup;
+  bottomnav.hidden = hide;
+  document.body.classList.toggle('has-nav', !hide);
+  if (hide) { fill(bottomnav); return; }
+  const active = tabOf(current.mod, location.hash);
+  const tab = (key, label, ic, onclick) => h('button', {
+    type: 'button', class: 'tab', 'aria-current': active === key ? 'page' : null, onclick
+  }, icon(ic, 24), h('span', null, label));
+  fill(bottomnav,
+    tab('home', 'Home', ICONS.home, () => go('#/')),
+    tab('stock', 'Stock check', ICONS.check, () => go('#/stock')),
+    tab('find', 'Find', ICONS.find, () => {
+      const box = document.querySelector('.ac-input');
+      if (current.mod === home && box) { box.focus(); box.select(); } else go('#/?find=1');
+    }),
+    tab('more', 'More', ICONS.more, moreSheet));
+}
+
 function renderView() {
   if (current.cleanup) current.cleanup();
   const y = window.scrollY;
@@ -101,6 +143,7 @@ function route() {
     current = Object.assign({ hash: location.hash }, found);
   }
   renderTopbar();
+  renderNav();
   renderView();
   window.scrollTo(0, 0);
 }

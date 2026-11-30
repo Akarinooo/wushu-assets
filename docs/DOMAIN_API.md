@@ -28,7 +28,9 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 - `itemStatus(snapshot, item, now)` → `{location: 'store'|'on_loan'|'missing'|'disposed', condition, overdue, pendingDisposal, awaitingTag, tagDueDate, tagOverdue, tagDueSoon}`. `awaitingTag` for `NEW-` items; due = received_date + tag_deadline_days; due soon = within 2 days.
 - `summary(snapshot, now)` → `{inStore, onLoan, overdue, issues, breakdown: {missing, damaged, pendingDisposal, awaitingTag, tagOverdue}}`. Disposed items are excluded everywhere. `issues` = items with any issue (counted once).
 - `listItems(snapshot, filter, now)` → `[{type, rows: [{item, status}]}]` in `types.order`; filter `'store'|'loan'|'issues'|'all'`.
-- `search(snapshot, query, now)` → up to 20 `{item, status}`; digits match the short tag (ignoring `-`), words match type name; non-disposed first.
+- `search(snapshot, query, now)` → up to 20 `{item, status}`. Digit groups (spaces and `-` ignored) join into one number that must appear in the short tag in a row (`18-00`, `003`); only if nothing matches that way, digits in order with gaps (`183` → 18-003, 18-013...). Every other word must appear in the type name or the short tag, any order (`gui dao`, `new 3`). Non-disposed first, then by tag.
+- `untickedOfType(snapshot, checkId, typeId)` → items of that type with a real tag (no `NEW-`), not disposed, not ticked (`listed`) in that check, sorted by tag. Items on loan are included.
+- `nextUnticked(snapshot, checkId, typeId)` → tag of the first of those, or null.
 - `reconcileStockCheck(snapshot, checkId)` → `{found, onLoan, possiblyMissing, unlisted, unmarked}`. Expected = all non-disposed items. Found = marked `listed`. On loan = not marked and on loan. Possibly missing = not marked, not on loan. `unlisted`/`unmarked` = scans of those kinds.
 
 ## Ops
@@ -45,7 +47,7 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 | `loan.return` | `{loan_id, returned_at, return_condition, notes}` | loan open; sets borrower.last_return_at; `damaged` sets item condition |
 | `stock.start` / `stock.mark` / `stock.finish` | `{check}` / `{check_id, tag, kind, note, unmark}` / `{check_id, finished_at}` | kind `listed`/`unlisted`/`unmarked`; marking a finished check is rejected |
 | `disposal.update` | `{tag, step, at, reason?, approval_ref?}` | steps in order; `approved` needs approval_ref; step `disposed` needs `canMarkDisposed`, then item location = disposed, `disposed_at` set. Starting a disposal sets item condition `for_disposal` |
-| `photo.add` | `{photo}` | metadata only here; server adds `drive_file_id` |
+| `photo.add` | `{photo}` | metadata only here; server adds `drive_file_id`. `tag` must be an item, except a loose `evidence` photo: `tag` '' with a non-empty caption (something found with no number) |
 | `borrower.purge` | `{borrower_id, at}` | server only; no open loans; blanks name and contact, sets purged_at |
 
 ## Export and jobs

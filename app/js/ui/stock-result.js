@@ -1,8 +1,9 @@
 // Stock check results. Nothing changes until the user picks an action per row.
 
-import { h, fill, go, fmtDate, nowIso } from './dom.js';
+import { h, fill, go, fmtDate, nowIso, itemHash } from './dom.js';
 import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, sortedTypes, borrowerName } from './components.js';
-import { getState } from '../state.js';
+import { itemThumb } from './pickers.js';
+import { getState, getPhotoUrl } from '../state.js';
 
 const D = () => globalThis.Domain;
 
@@ -21,6 +22,24 @@ function typeFromNote(snap, note) {
   return t ? t.type_id : '';
 }
 
+// Loose evidence photos saved with "Just note it": no item, caption "Not on list: <note>".
+function loosePhotos(snap, scan) {
+  // Several old items can share one note: each photo goes with the latest such line saved before it.
+  const caption = 'Not on list: ' + (scan.note || '');
+  const same = (snap.stockScans || []).filter((x) => x.check_id === scan.check_id && x.kind === 'unmarked' && !x.tag && x.note === scan.note)
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const check = (snap.stockChecks || []).find((c) => c.check_id === scan.check_id) || {};
+  const owner = (p) => (check.finished_at && String(p.taken_at) > String(check.finished_at) ? null
+    : same.filter((x) => String(x.at) <= String(p.taken_at)).pop() || null);
+  const photos = (snap.photos || []).filter((p) => !p.tag && p.caption === caption && owner(p) === scan);
+  if (!photos.length) return null;
+  return h('div', { class: 'photo-strip' }, photos.map((p) => {
+    const box = h('span', { class: 'thumb-sm thumb-tile' }, '…');
+    getPhotoUrl(p).then((url) => { fill(box, url ? h('img', { src: url, alt: caption }) : h('span', { class: 'hint' }, 'Photo not on this phone')); });
+    return box;
+  }));
+}
+
 export function render(view, p) {
   const snap = getState().snapshot;
   const check = (snap.stockChecks || []).find((c) => c.check_id === p.id);
@@ -31,7 +50,7 @@ export function render(view, p) {
   const row = (tag, extra, action) => {
     const item = findItem(snap, tag);
     if (!item) return null;
-    return h('div', { class: 'result-row' }, itemRow(snap, item, D().itemStatus(snap, item, now), extra), action);
+    return h('div', { class: 'result-row' }, itemRow(snap, item, D().itemStatus(snap, item, now), extra, null, itemThumb(snap, item)), action);
   };
 
   const missingRows = r.possiblyMissing.map((tag) => {
@@ -54,15 +73,20 @@ export function render(view, p) {
         exists ? h('p', { class: 'hint' }, 'Added to the list.')
           : h('button', { type: 'button', class: 'btn small', onclick: () => go('#/purchase?tag=' + encodeURIComponent(s.tag)) }, 'Add as new item'));
     }),
-    ...r.unmarked.map((s) => h('div', { class: 'card stack' },
-      h('div', null, 'Unmarked · ' + (s.note || 'no note')),
-      h('button', {
-        type: 'button', class: 'btn small',
-        onclick: () => {
-          const t = typeFromNote(snap, s.note);
-          go('#/purchase' + (t ? '?type=' + encodeURIComponent(t) : ''));
-        }
-      }, 'Add as new item')))
+    ...r.unmarked.map((s) => {
+      const added = s.tag ? findItem(snap, s.tag) : null;
+      return h('div', { class: 'card stack' },
+        h('div', null, added ? 'No number, added as a new item' : 'No number · ' + (s.note || 'no note')),
+        loosePhotos(snap, s),
+        added ? h('a', { class: 'btn small', href: itemHash(added.tag) }, 'Added as ' + D().shortTag(added.tag))
+          : h('button', {
+            type: 'button', class: 'btn small',
+            onclick: () => {
+              const t = typeFromNote(snap, s.note);
+              go('#/purchase' + (t ? '?type=' + encodeURIComponent(t) : ''));
+            }
+          }, 'Add as new item'));
+    })
   ];
 
   fill(view, h('div', { class: 'stack' },

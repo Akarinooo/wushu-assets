@@ -135,6 +135,50 @@ test('search by digits and by type name, non-disposed first, max 20', () => {
   assert.equal(D.search(many, '18', AFTER_MIDNIGHT).length, 20);
 });
 
+test('search: digits in order, words in any order, NEW ids', () => {
+  const s = snap({
+    types: [type('dao', { name: 'Broadsword (Dao)' }), type('gui', { name: 'Gui Ding Broadsword (Gui Ding Dao)' })],
+    items: [item('18-003', 'dao'), item('18-013', 'dao'), item('18-030', 'dao'), item('24-006', 'gui'), item('NEW-03', 'gui')]
+  });
+  const tags = (q) => plain(D.search(s, q, AFTER_MIDNIGHT).map((r) => r.item.tag));
+  assert.deepEqual(tags('183'), [T('18-003'), T('18-013'), T('18-030')], 'in order with gaps when no exact match');
+  assert.deepEqual(tags('003'), [T('18-003')], 'a run of digits wins over gaps');
+  assert.deepEqual(tags('18-00'), [T('18-003')]);
+  assert.deepEqual(tags('gui dao'), [T('24-006'), 'NEW-03']);
+  assert.deepEqual(tags('DAO GUI'), [T('24-006'), 'NEW-03']);
+  assert.deepEqual(tags('dao 13'), [T('18-013')], 'words and digits together');
+  assert.deepEqual(tags('new 3'), ['NEW-03']);
+  assert.deepEqual(tags('NEW-3'), ['NEW-03']);
+  assert.deepEqual(tags('gui 99'), []);
+});
+
+test('untickedOfType and nextUnticked: lowest real tag not ticked in that check', () => {
+  const s = snap({
+    types: [type('dao'), type('jian')],
+    items: [
+      item('18-002', 'dao'), item('18-001', 'dao'), item('18-003', 'dao', { location: 'disposed' }),
+      item('18-004', 'dao'), item('NEW-01', 'dao'), item('18-020', 'jian')
+    ],
+    stockChecks: [{ check_id: 'C1', started_at: 'x', finished_at: '', by: 't', notes: '' }],
+    stockScans: [
+      { check_id: 'C1', tag: T('18-001'), kind: 'listed', note: '', at: '', by: '' },
+      { check_id: 'C0', tag: T('18-002'), kind: 'listed', note: '', at: '', by: '' },
+      { check_id: 'C1', tag: T('18-004'), kind: 'unlisted', note: '', at: '', by: '' }
+    ]
+  });
+  assert.deepEqual(plain(D.untickedOfType(s, 'C1', 'dao').map((i) => i.tag)), [T('18-002'), T('18-004')]);
+  assert.equal(D.nextUnticked(s, 'C1', 'dao'), T('18-002'));
+  assert.equal(D.nextUnticked(s, 'C1', 'nope'), null);
+  const all = Object.assign({}, s, { stockScans: s.stockScans.concat([
+    { check_id: 'C1', tag: T('18-002'), kind: 'listed', note: '', at: '', by: '' },
+    { check_id: 'C1', tag: T('18-004'), kind: 'listed', note: '', at: '', by: '' }]) });
+  assert.equal(D.nextUnticked(all, 'C1', 'dao'), null);
+  assert.deepEqual(plain(D.untickedOfType(all, 'C1', 'dao')), []);
+  // An item on loan is never suggested as the next number to write.
+  const lent = Object.assign({}, s, { loans: [{ loan_id: 'L1', tag: T('18-002'), borrower_id: 'b', purpose: '', out_at: '', due_date: '', out_by: '', returned_at: '', in_by: '', return_condition: '', notes: '' }] });
+  assert.equal(D.nextUnticked(lent, 'C1', 'dao'), T('18-004'));
+});
+
 test('reconcileStockCheck fills the four buckets', () => {
   const s = snap({
     items: [

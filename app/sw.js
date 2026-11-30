@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const CACHE_NAME = 'wushu-assets-' + CACHE_VERSION;
 
 // Later tasks: add new app files to this list.
@@ -31,6 +31,9 @@ const APP_FILES = [
   './js/ui/export.js',
   './js/ui/problems.js',
   './js/ui/settings.js',
+  './js/ui/pickers.js',
+  './js/ui/identify.js',
+  './js/ui/extra.js',
   './manifest.webmanifest',
   '../shared/domain.js',
   './icons/icon.svg',

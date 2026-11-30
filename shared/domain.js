@@ -481,20 +481,42 @@ var Domain = (function () {
     return out;
   }
 
+  // Query words: digit groups (spaces and '-' ignored) are joined into one number that must appear in
+  // the short tag (in a row, or else in order with gaps: "183" finds 18-003); every other word must
+  // appear in the type name or the short tag, in any order ("gui dao", "new 3").
   function search(snapshot, query, now) {
-    var q = str(query).trim();
+    var q = str(query).trim().toLowerCase();
     if (q === '') return [];
-    var digits = q.replace(/[- ]/g, '');
-    var numeric = /^\d+$/.test(digits);
-    var lower = q.toLowerCase();
+    var tokens = q.replace(/-/g, ' ').replace(/([a-z])(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2')
+      .split(/\s+/).filter(function (t) { return t !== ''; });
+    var digits = '';
+    var words = [];
+    tokens.forEach(function (t) {
+      if (/^\d+$/.test(t)) digits += t;
+      else words.push(t);
+    });
+    if (digits === '' && !words.length) return [];
     var typeNames = {};
     table(snapshot, 'types').forEach(function (t) { typeNames[str(t.type_id)] = str(t.name).toLowerCase(); });
-    var hits = [];
+    function inOrder(needle, hay) {
+      var j = 0;
+      for (var i = 0; i < hay.length && j < needle.length; i++) if (hay.charAt(i) === needle.charAt(j)) j++;
+      return j === needle.length;
+    }
+    var exact = [];
+    var loose = [];
     table(snapshot, 'items').forEach(function (item) {
-      var match = numeric
-        ? shortTag(item.tag).replace(/-/g, '').indexOf(digits) !== -1
-        : str(typeNames[str(item.type_id)]).indexOf(lower) !== -1;
-      if (match) hits.push({ item: item, status: itemStatus(snapshot, item, now) });
+      var short = shortTag(item.tag).toLowerCase();
+      var name = str(typeNames[str(item.type_id)]);
+      for (var w = 0; w < words.length; w++) {
+        if (name.indexOf(words[w]) === -1 && short.indexOf(words[w]) === -1) return;
+      }
+      var tagDigits = short.replace(/\D/g, '');
+      if (digits === '' || tagDigits.indexOf(digits) !== -1) exact.push(item);
+      else if (inOrder(digits, tagDigits)) loose.push(item);
+    });
+    var hits = (exact.length ? exact : loose).map(function (item) {
+      return { item: item, status: itemStatus(snapshot, item, now) };
     });
     hits.sort(function (a, b) {
       var da = a.status.location === 'disposed' ? 1 : 0;
@@ -503,6 +525,27 @@ var Domain = (function () {
       return byTag(a, b);
     });
     return hits.slice(0, 20);
+  }
+
+  function isTicked(snapshot, checkId, tag) {
+    return table(snapshot, 'stockScans').some(function (s) {
+      return str(s.check_id) === str(checkId) && s.kind === 'listed' && sameTag(s.tag, tag);
+    });
+  }
+
+  // Items of a type not yet ticked in a stock check: real tags only (no NEW ids), not disposed, by tag.
+  function untickedOfType(snapshot, checkId, typeId) {
+    return table(snapshot, 'items').filter(function (i) {
+      return str(i.type_id) === str(typeId) && i.location !== 'disposed' && !isTemp(i.tag) &&
+        parseTag(i.tag) !== null && !isTicked(snapshot, checkId, i.tag) &&
+        !openLoan(snapshot, i.tag); // an item on loan is not in the store, so never suggest its number
+    }).sort(function (a, b) { return compareTags(a.tag, b.tag); });
+  }
+
+  // Lowest unticked tag of that type in that check, or null.
+  function nextUnticked(snapshot, checkId, typeId) {
+    var rows = untickedOfType(snapshot, checkId, typeId);
+    return rows.length ? rows[0].tag : null;
   }
 
   function reconcileStockCheck(snapshot, checkId) {
@@ -654,7 +697,7 @@ var Domain = (function () {
       if (d.unmark) return ok();
       if (d.kind === 'listed') {
         var item = findItem(snap, d.tag);
-        if (!item || item.location === 'disposed') return bad('Not on the list. Use Add number.');
+        if (!item || item.location === 'disposed') return bad('Not on the list. Use Something not on the list.');
       } else if (d.kind === 'unlisted') {
         var n = normalizeTag(d.tag, snap.settings);
         if (!n.ok) return bad(n.reason);
@@ -699,8 +742,14 @@ var Domain = (function () {
       if (!p || typeof p !== 'object') return bad('Photo details are missing.');
       if (str(p.photo_id).trim() === '') return bad('Photo id is missing.');
       if (findBy(table(snap, 'photos'), 'photo_id', p.photo_id)) return bad('This photo already exists.');
-      if (!findItem(snap, p.tag)) return bad('No item with that number.');
       if (!contains(PHOTO_KINDS, p.kind)) return bad('Photo kind must be condition, damage, disposal or evidence.');
+      if (str(p.tag) === '') {
+        // A loose evidence photo (something found with no number) needs a caption saying what it is.
+        if (p.kind !== 'evidence') return bad('No item with that number.');
+        if (str(p.caption).trim() === '') return bad('Say what the photo shows.');
+      } else if (!findItem(snap, p.tag)) {
+        return bad('No item with that number.');
+      }
       return ok();
     },
 
@@ -919,7 +968,7 @@ var Domain = (function () {
 
     'photo.add': function (snap, d, op) {
       var p = fill(PHOTO_DEFAULTS, d.photo);
-      p.tag = findItem(snap, d.photo.tag).tag;
+      p.tag = str(d.photo.tag) === '' ? '' : findItem(snap, d.photo.tag).tag;
       p.taken_at = str(d.photo.taken_at) || str(op.at);
       p.by = str(d.photo.by) || str(op.by);
       return withTables(snap, { photos: table(snap, 'photos').concat([p]) });
@@ -1240,6 +1289,8 @@ var Domain = (function () {
     summary: summary,
     listItems: listItems,
     search: search,
+    untickedOfType: untickedOfType,
+    nextUnticked: nextUnticked,
     reconcileStockCheck: reconcileStockCheck,
     validateOp: validateOp,
     applyOp: applyOp,

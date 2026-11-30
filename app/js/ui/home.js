@@ -1,7 +1,7 @@
-// Home: find box, the three counts, main actions and warning banners.
+// Home: find box (autocomplete), Identify by photo, the three counts, main actions and warning banners.
 
 import { h, fill, go, nowIso, itemHash } from './dom.js';
-import { itemRow, empty } from './components.js';
+import { autocomplete } from './pickers.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
@@ -9,36 +9,18 @@ const D = () => globalThis.Domain;
 export const title = 'Wushu assets';
 export const live = true;
 
-let query = ''; // kept while the app is open
-let matchesEl = null;
+let ac = null;
+let lastQuery = ''; // kept while the app is open
 let lowerEl = null;
 
-function renderMatches() {
-  if (!matchesEl) return;
+// "Not on the list" card when the box holds a valid number nobody has.
+function notListed(q) {
   const snap = getState().snapshot;
-  const q = query.trim();
-  if (!q) { fill(matchesEl); return; }
-  const hits = D().search(snap, q, nowIso()).slice(0, 8);
   const n = D().normalizeTag(q, snap.settings);
-  const exact = n.ok && (snap.items || []).some((i) => String(i.tag).toUpperCase() === n.tag);
-  const notListed = n.ok && !exact
-    ? h('div', { class: 'card stack' },
-      h('p', null, h('span', { class: 'mono strong' }, D().shortTag(n.tag)), ' Not on the list'),
-      h('button', { type: 'button', class: 'btn', onclick: () => go('#/purchase?tag=' + encodeURIComponent(n.tag)) }, 'Add as new item'))
-    : null;
-  fill(matchesEl,
-    notListed,
-    hits.map((r) => itemRow(snap, r.item, r.status)),
-    !hits.length && !notListed ? empty('No match') : null);
-}
-
-function onEnter() {
-  const snap = getState().snapshot;
-  const hits = D().search(snap, query.trim(), nowIso());
-  const n = D().normalizeTag(query.trim(), snap.settings);
-  const exact = n.ok ? hits.find((r) => String(r.item.tag).toUpperCase() === n.tag) : null;
-  if (exact) go(itemHash(exact.item.tag));
-  else if (hits.length === 1) go(itemHash(hits[0].item.tag));
+  if (!n.ok || (snap.items || []).some((i) => String(i.tag).toUpperCase() === n.tag)) return null;
+  return h('div', { class: 'card stack' },
+    h('p', null, h('span', { class: 'mono strong' }, D().shortTag(n.tag)), ' Not on the list'),
+    h('button', { type: 'button', class: 'btn', onclick: () => go('#/purchase?tag=' + encodeURIComponent(n.tag)) }, 'Add as new item'));
 }
 
 function breakdownText(b) {
@@ -87,22 +69,24 @@ function renderLower() {
       h('button', { type: 'button', class: 'link-btn', onclick: () => go('#/list/all') }, 'See all items')));
 }
 
-export function render(view) {
-  const input = h('input', {
-    type: 'text', inputmode: 'numeric', placeholder: '18050', class: 'find mono',
-    autocomplete: 'off', 'aria-label': 'Find item by number', value: query
+export function render(view, p) {
+  ac = autocomplete({
+    placeholder: 'Number or name', label: 'Find an item by number or name',
+    onPick: (item) => { go(itemHash(item.tag)); return false; },
+    extra: (q) => notListed(q)
   });
-  input.addEventListener('input', () => { query = input.value; renderMatches(); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } });
-  matchesEl = h('div', { class: 'matches' });
+  ac.input.addEventListener('input', () => { lastQuery = ac.input.value; });
+  if (lastQuery) ac.setValue(lastQuery);
   lowerEl = h('div', { class: 'stack' });
-  fill(view, h('div', { class: 'stack' }, input, matchesEl, lowerEl));
-  renderMatches();
+  fill(view, h('div', { class: 'stack' }, ac,
+    h('button', { type: 'button', class: 'btn', onclick: () => go('#/identify') }, 'Identify by photo'),
+    lowerEl));
   renderLower();
-  return () => { matchesEl = null; lowerEl = null; };
+  if (p && p.query && p.query.get('find')) setTimeout(() => ac && ac.focus(), 0);
+  return () => { ac = null; lowerEl = null; };
 }
 
 export function refresh() {
-  renderMatches();
+  if (ac) ac.refresh();
   renderLower();
 }
