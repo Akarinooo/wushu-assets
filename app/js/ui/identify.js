@@ -3,10 +3,11 @@
 // #/identify?type=<id>   straight to step 3 for that type (from "Write and tick"), photo optional
 
 import { h, fill, go, replace, backTo, nav, fmtDate, nowIso, itemHash } from './dom.js';
-import { errorLine, runOp, toast, savePhoto, pickPhotoFile, typeOf, statusChips, empty } from './components.js';
+import { errorLine, runOp, toast, savePhoto, typeOf, statusChips, empty } from './components.js';
 import { typePicker, itemThumb } from './pickers.js';
 import { unfinished, photoOnTick } from './stock.js';
 import { startExtra } from './extra.js';
+import { takePhoto as openCamera } from './camera.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
@@ -30,7 +31,7 @@ function leave() {
 
 // Must run inside a tap (or straight after one) so the phone opens the camera.
 function takePhoto({ backOnCancel }) {
-  pickPhotoFile().then((file) => {
+  openCamera().then((file) => {
     if (!s || !viewEl) return;
     if (!file) { if (backOnCancel) leave(); return; }
     setFile(file);
@@ -69,7 +70,7 @@ function addPhotoButton() {
   if (s.file) return null;
   return h('button', {
     type: 'button', class: 'btn',
-    onclick: () => pickPhotoFile().then((f) => { if (f && s) { setFile(f); paint(); } })
+    onclick: () => openCamera().then((f) => { if (f && s) { setFile(f); paint(); } })
   }, 'Add a photo (optional)');
 }
 
@@ -93,7 +94,7 @@ function step3Check(snap, check, type) {
   done.addEventListener('click', async () => {
     done.disabled = true;
     // No photo yet and "Ask for a photo when I tick" is on: open the camera now, inside the tap.
-    const later = !s.file && photoOnTick() ? pickPhotoFile() : null;
+    const later = !s.file && photoOnTick() ? openCamera() : null;
     const ok = await runOp('stock.mark', { check_id: check.check_id, tag, kind: 'listed', note: '' }, err);
     if (!ok) { done.disabled = false; return; }
     try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(15); } catch (e) { /* not supported */ }

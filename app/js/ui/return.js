@@ -5,6 +5,7 @@ import {
   findItem, typeName, borrowerName, errorLine, runOp, field, toggleGroup, empty, toast, savePhoto,
   confirmDialog, photoSheet
 } from './components.js';
+import { takePhoto } from './camera.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
@@ -26,17 +27,18 @@ export function render(view, p) {
   const err = errorLine();
   const cond = toggleGroup([{ value: 'ok', label: 'OK' }, { value: 'damaged', label: 'Damaged' }], 'ok', null, 'toggles-2');
   const note = h('textarea', { rows: 3, placeholder: 'Optional' });
-  const fileInput = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input' });
-  const photoBtn = h('button', { type: 'button', class: 'btn', onclick: () => fileInput.click() }, 'Add photo (optional)');
   const preview = h('div', { class: 'photo-preview', hidden: true });
   let file = null;
-  fileInput.addEventListener('change', () => {
-    file = fileInput.files && fileInput.files[0];
-    if (!file) return;
-    photoBtn.textContent = 'Choose another photo';
-    fill(preview, h('img', { src: URL.createObjectURL(file), alt: 'Chosen photo' }));
-    preview.hidden = false;
-  });
+  const photoBtn = h('button', {
+    type: 'button', class: 'btn',
+    onclick: () => takePhoto().then((f) => {
+      if (!f) return;
+      file = f;
+      photoBtn.textContent = 'Choose another photo';
+      fill(preview, h('img', { src: URL.createObjectURL(f), alt: 'Chosen photo' }));
+      preview.hidden = false;
+    })
+  }, 'Add photo (optional)');
 
   const done = () => backTo(itemHash(item.tag));
   const btn = h('button', { type: 'button', class: 'btn-primary' }, 'Return');
@@ -65,6 +67,6 @@ export function render(view, p) {
     h('h2', { class: 'label' }, 'Condition'),
     cond,
     field('Note', note),
-    fileInput, photoBtn, preview,
+    photoBtn, preview,
     err, btn));
 }
