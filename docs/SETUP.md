@@ -4,7 +4,7 @@ This guide takes you from nothing to a working app on your phone. You do not nee
 
 You need:
 
-- A personal Google account (not a school or work account if you can avoid it, see HANDOVER.md for why).
+- A personal Gmail account. **Do not use your SMU Google account:** SMU blocks public web apps, so "Who has access" only offers "Anyone within Singapore Management University" and the phone app cannot connect. Before starting, sign out of SMU in that browser or use a separate browser profile, so everything is created under the Gmail account.
 - A GitHub account.
 - A computer. The phone is only needed at the end.
 - Optional: Node.js (a free program from nodejs.org). It saves some copying. Part A explains both ways.
@@ -97,7 +97,7 @@ What each permission is for:
 2. Click the gear icon next to "Select type" and choose "Web app".
 3. Description: type `v1`.
 4. "Execute as": choose "Me" (your email).
-5. "Who has access": choose "Anyone".
+5. "Who has access": choose "Anyone" (not "Anyone with Google account"). If you only see "Anyone within ..." you are in a school account: start again in a personal Gmail account. The web app URL must start with `https://script.google.com/macros/s/`; if it contains `/a/macros/<school domain>/`, it is the wrong account.
 6. Click "Deploy". If Google asks you to authorise again, do it as in A4.
 7. Copy the "Web app URL". It looks like `https://script.google.com/macros/s/AKfy.../exec`. Save it next to your API key.
 8. Test it: paste the URL in a new browser tab. You should see "SMU Wushu Assets backend is running."
