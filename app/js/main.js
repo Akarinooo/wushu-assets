@@ -155,7 +155,8 @@ function onState(st) {
   if (!current) return;
   renderTopbar();
   if (!current.mod.live) return;
-  if (document.querySelector('dialog[open]')) return;
+  // The in-app camera is also a <dialog>; keep the screen behind it up to date (a tick under the camera).
+  if (document.querySelector('dialog[open]:not(.camera)')) return;
   if (current.mod.refresh) current.mod.refresh(st);
   else renderView();
 }

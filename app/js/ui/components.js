@@ -3,6 +3,7 @@
 import { h, fill, fmtDate, nowIso, uuid, go, itemHash } from './dom.js';
 import { dispatch, getState } from '../state.js';
 import { compressImage } from '../photos.js';
+import { takePhoto } from './camera.js';
 
 const D = () => globalThis.Domain;
 
@@ -190,34 +191,9 @@ export async function savePhoto(tag, file, kind, caption) {
   return dispatch('photo.add', { photo }, { photoBlob: blob });
 }
 
-// Opens the camera (or the photo picker). Resolves with the File, or null when cancelled.
-// Call it straight from a tap, before any await, or phones may block the camera.
-// The input sits hidden in <body> while it waits; a newer call drops an older one.
-let dropPending = null;
-export function pickPhotoFile() {
-  if (dropPending) dropPending();
-  return new Promise((resolve) => {
-    const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input camera-input', 'aria-hidden': 'true', tabindex: '-1' });
-    let done = false;
-    const finish = (file) => {
-      if (done) return;
-      done = true;
-      if (dropPending === drop) dropPending = null;
-      input.remove();
-      resolve(file || null);
-    };
-    const drop = () => finish(null);
-    dropPending = drop;
-    input.addEventListener('change', () => finish(input.files && input.files[0]));
-    input.addEventListener('cancel', () => finish(null));
-    document.body.append(input);
-    input.click();
-  });
-}
-
 // Camera, then compress and save the photo on this phone. Resolves {ok, reason, cancelled}.
 export async function capturePhoto({ tag, kind = 'evidence', caption = '' }) {
-  const file = await pickPhotoFile();
+  const file = await takePhoto();
   if (!file) return { ok: false, reason: '', cancelled: true };
   const res = await savePhoto(tag, file, kind, caption);
   if (res.ok) toast('Photo saved on this phone');
@@ -230,17 +206,17 @@ export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } =
   openSheet('Add photo', (close) => {
     const err = errorLine();
     const preview = h('div', { class: 'photo-preview', hidden: true });
-    const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'file-input' });
-    const pick = h('button', { type: 'button', class: 'btn', onclick: () => input.click() }, 'Take or choose photo');
     let file = null;
-    input.addEventListener('change', () => {
-      file = input.files && input.files[0];
-      if (!file) return;
-      pick.textContent = 'Choose another photo';
-      const url = URL.createObjectURL(file);
-      fill(preview, h('img', { src: url, alt: 'Chosen photo' }));
-      preview.hidden = false;
-    });
+    const pick = h('button', {
+      type: 'button', class: 'btn',
+      onclick: () => takePhoto().then((f) => {
+        if (!f) return;
+        file = f;
+        pick.textContent = 'Choose another photo';
+        fill(preview, h('img', { src: URL.createObjectURL(f), alt: 'Chosen photo' }));
+        preview.hidden = false;
+      })
+    }, 'Take or choose photo');
     const kind = toggleGroup(PHOTO_KINDS, defaultKind, null, 'toggles-2');
     const caption = h('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off' });
     const save = h('button', {
@@ -257,7 +233,7 @@ export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } =
         if (onDone) onDone();
       }
     }, 'Save photo');
-    return [input, pick, preview, field('What it shows', kind), field('Caption', caption), err, save];
+    return [pick, preview, field('What it shows', kind), field('Caption', caption), err, save];
   }, { onClose });
 }
 

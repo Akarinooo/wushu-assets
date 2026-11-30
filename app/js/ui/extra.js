@@ -3,9 +3,10 @@
 // #/extra, #/extra?type=<id>, #/extra?preset=old (old item from the 2026 disposal form)
 
 import { h, fill, go, backTo, today, nowIso, fmtDate, itemHash } from './dom.js';
-import { errorLine, runOp, toast, savePhoto, pickPhotoFile, toggleGroup, field, typeOf, findItem } from './components.js';
+import { errorLine, runOp, toast, savePhoto, toggleGroup, field, typeOf, findItem } from './components.js';
 import { typePicker, typeThumbEl } from './pickers.js';
 import { assignTagSheet } from './item.js';
+import { takePhoto as openCamera } from './camera.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
@@ -37,7 +38,7 @@ function setFile(file) {
 }
 
 function takePhoto() {
-  pickPhotoFile().then((file) => {
+  openCamera().then((file) => {
     if (!file || !s || !viewEl) return;
     setFile(file);
     paint();

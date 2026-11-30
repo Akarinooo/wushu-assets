@@ -20,7 +20,8 @@ app/js/demo-data.js — demo seed data built relative to now (tags only)
 app/js/photos.js — photo compression and base64 helpers
 app/js/ui/ — one file per screen
 app/js/ui/dom.js — h() element builder (text only, no innerHTML), fmtDate/fmtTime, today/plusDays, go/replace, uuid, money
-app/js/ui/components.js — logo(), chips, itemRow (optional thumbnail), sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet, pickPhotoFile/capturePhoto (camera), line icons
+app/js/ui/components.js — logo(), chips, itemRow (optional thumbnail), sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet, capturePhoto (camera, compress, save), line icons
+app/js/ui/camera.js — takePhoto(): in-app camera overlay (back lens, switch camera remembered, gallery, phone-camera fallback)
 app/js/ui/pickers.js — thumbnails (newest photo per item/type), autocomplete find box, type picker grid, new type sheet
 app/js/ui/setup.js — #/setup: name, demo data or Google Sheet connection
 app/js/ui/home.js — #/: find box (autocomplete; #/?find=1 focuses it), Identify by photo, counts, banners, main actions
