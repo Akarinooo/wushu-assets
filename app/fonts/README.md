@@ -1,0 +1,1 @@
+Space Grotesk (SpaceGrotesk-latin.woff2, variable, used at 400 and 500) and JetBrains Mono 500 (JetBrainsMono-500-latin.woff2), latin subset from Google Fonts (fonts.gstatic.com), both under the SIL Open Font License 1.1 (OFL.txt).

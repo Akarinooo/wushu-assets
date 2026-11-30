@@ -51,7 +51,7 @@ export function render(view, p) {
     prefill ? 'now' : 'later', () => update(), 'toggles-1');
   const tagsBox = h('div', { class: 'stack' });
   const save = h('button', { type: 'button', class: 'btn-primary' }, 'Add');
-  const createBox = h('div', { class: 'stack' }, h('h2', null, 'Tag number'), mode, tagsBox, err, save);
+  const createBox = h('div', { class: 'stack' }, h('h2', { class: 'label' }, 'Tag number'), mode, tagsBox, err, save);
   let tagInputs = [];
   let tagKey = '';
 

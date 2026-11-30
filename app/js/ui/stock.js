@@ -312,7 +312,7 @@ function paint() {
 
   const extras = (snap.stockScans || []).filter((s) => s.check_id === check.check_id && s.kind !== 'listed');
   const extraList = extras.length ? h('div', { class: 'stack' },
-    h('h2', null, 'Not on the list'),
+    h('h2', { class: 'label' }, 'Not on the list'),
     extras.map((s) => h('div', { class: 'row' },
       s.kind === 'unmarked' && s.tag
         ? h('span', null, 'Added as new item ', h('span', { class: 'mono strong' }, D().shortTag(s.tag)))

@@ -1,7 +1,7 @@
 // First run: name, then demo data or a Google Sheet backend.
 
 import { h, fill, replace } from './dom.js';
-import { field, errorLine, toast } from './components.js';
+import { field, errorLine, toast, logo } from './components.js';
 import { getState, saveSettings, testConnection } from '../state.js';
 import { resetDemo } from '../backend-demo.js';
 
@@ -72,6 +72,10 @@ export function render(view) {
   }, h('strong', null, 'Connect to Google Sheet'), h('span', { class: 'hint' }, 'For real use. You need the backend address and key.'));
 
   fill(view, h('div', { class: 'stack' },
+    h('div', { class: 'hero' },
+      logo(72),
+      h('p', { class: 'hero-name' }, 'Wushu Assets'),
+      h('p', { class: 'label' }, 'SMU Wushu · Store')),
     h('p', null, 'Data stays on this phone until it syncs with your Google Sheet.'),
     field('Your name', name, 'Shown on every change you make.'),
     err,

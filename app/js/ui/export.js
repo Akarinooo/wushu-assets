@@ -54,7 +54,7 @@ export function render(view) {
         waiting ? h('p', { class: 'warn-text' }, waiting + ' changes were still waiting to sync, so they are not in this export.') : null,
         res.file_url ? h('a', { class: 'btn', href: res.file_url, target: '_blank', rel: 'noopener' }, 'Open in Google Sheets')
           : h('p', null, 'Demo mode makes no file. With your Google Sheet connected, this creates a spreadsheet in your Drive.'),
-        h('h2', null, 'Changes since the last export'),
+        h('h2', { class: 'label' }, 'Changes since the last export'),
         changesView(res.changes || {}));
     } catch (e) {
       fill(out);

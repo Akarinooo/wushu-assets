@@ -6,7 +6,7 @@ import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
 
-export const title = 'Wushu assets';
+export const title = 'Wushu Assets';
 export const live = true;
 
 let ac = null;
@@ -32,10 +32,13 @@ function breakdownText(b) {
   return parts.join(' · ');
 }
 
-function metric(label, value, href, extra, cls = '') {
+// share: optional 0..1, drawn as a thin bar under the number (decorative).
+function metric(label, value, href, extra, cls = '', share = null) {
   return h('button', { type: 'button', class: 'card metric ' + cls, onclick: () => go(href) },
-    h('span', { class: 'metric-label' }, label),
+    h('span', { class: 'metric-label label' }, label),
     h('span', { class: 'metric-value' }, String(value)),
+    share === null ? null : h('span', { class: 'metric-bar', 'aria-hidden': 'true' },
+      h('span', { class: 'metric-bar-fill', style: 'width:' + Math.round(Math.min(1, Math.max(0, share)) * 100) + '%' })),
     extra ? h('span', { class: 'metric-extra' }, extra) : null);
 }
 
@@ -49,6 +52,8 @@ function renderLower() {
     const s = D().itemStatus(snap, i, now);
     return s.tagOverdue || s.tagDueSoon;
   }).length;
+  // Total listed = every item that is not disposed (the "All items" list).
+  const listed = D().listItems(snap, 'all', now).reduce((n, g) => n + g.rows.length, 0);
   const noData = !st.lastSyncAt && !(snap.items || []).length;
   fill(lowerEl,
     st.problems.length ? h('button', { type: 'button', class: 'banner banner-warn', onclick: () => go('#/problems') },
@@ -56,9 +61,9 @@ function renderLower() {
     needTag ? h('button', { type: 'button', class: 'banner banner-warn', onclick: () => go('#/list/issues') },
       needTag + (needTag === 1 ? ' item needs a tag this week' : ' items need a tag this week')) : null,
     noData ? h('p', { class: 'hint' }, st.syncing ? 'Getting your data…' : 'No data yet. Tap the sync button at the top when you have signal.') : null,
-    metric('In store', sum.inStore, '#/list/store'),
+    metric('In store', sum.inStore, '#/list/store', null, 'metric-ok', listed ? sum.inStore / listed : 0),
     metric('On loan', sum.onLoan, '#/list/loan',
-      sum.overdue ? h('span', { class: 'danger-text' }, '· ' + sum.overdue + ' overdue') : null),
+      sum.overdue ? h('span', { class: 'danger-text' }, '· ' + sum.overdue + ' overdue') : null, 'metric-info'),
     metric('Issues', sum.issues, '#/list/issues', breakdownText(sum.breakdown) || null, 'metric-warn'),
     h('div', { class: 'stack actions' },
       h('button', { type: 'button', class: 'btn-primary', onclick: () => go('#/stock') }, 'Stock check'),

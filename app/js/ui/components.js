@@ -271,6 +271,22 @@ export const ICONS = {
   more: 'M4 6h16M4 12h16M4 18h16'
 };
 
+// The app's logo mark (same drawing as icons/icon.svg). Decorative: the text next to it names the app.
+export function logo(size = 24) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (name, attrs) => {
+    const n = document.createElementNS(ns, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  const svg = el('svg', { viewBox: '0 0 72 72', width: String(size), height: String(size), class: 'logo', 'aria-hidden': 'true', focusable: 'false' });
+  svg.append(
+    el('rect', { x: '4', y: '4', width: '64', height: '64', rx: '18', fill: '#12151B', stroke: '#FF3B5C', 'stroke-width': '1.5' }),
+    el('path', { d: 'M20 22 L30 52 L36 34 L42 52 L52 22', fill: 'none', stroke: '#E8ECF1', 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+    el('path', { d: 'M26 30 H46', fill: 'none', stroke: '#FF3B5C', 'stroke-width': '2', 'stroke-linecap': 'round' }));
+  return svg;
+}
+
 export function icon(d, size = 20) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
