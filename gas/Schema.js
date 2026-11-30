@@ -162,8 +162,8 @@ function onOpen() {
     .addItem('Set up', 'setup')
     .addItem('Show API key', 'showApiKey')
     .addItem('Export now', 'exportNow')
-    .addItem('Run daily check now', 'dailyJob')
-    .addItem('Install daily email', 'installDailyTrigger')
+    .addItem('Run check now', 'dailyJob')
+    .addItem('Install monthly email', 'installMonthlyTrigger')
     .addItem('Check seed', 'checkSeed')
     .addItem('Load seed', 'loadSeed')
     .addToUi();

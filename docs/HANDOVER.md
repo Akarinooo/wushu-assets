@@ -15,7 +15,7 @@ The club's data is in one Google Sheet, "SMU Wushu Assets DB", and two Drive fol
 3. Do the same for each of the two folders in Google Drive (right-click the folder, "Share", add them, then "Transfer ownership").
 4. The new owner accepts all three.
 5. The new owner opens the Sheet, then "Extensions" then "Apps Script", and checks the project is there.
-6. The new owner clicks "Wushu Assets" then "Install daily email". The daily timer belongs to the person who made it, so it must be set again. The old owner should open Apps Script, click the clock icon "Triggers" on the left, and delete the old timer.
+6. The new owner clicks "Wushu Assets" then "Install monthly email". The timer belongs to the person who made it, so it must be set again. The old owner should open Apps Script, click the clock icon "Triggers" on the left, and delete the old timer.
 7. The new owner redeploys: "Deploy", "Manage deployments", pencil icon, "Version: New version", "Deploy". Then check the "Web app URL" and the API key still work on a phone. If the URL changed, update every phone.
 
 Transfers can be fiddly (the program may still run as the old owner). If anything fails, use Route B.
@@ -28,7 +28,7 @@ This always works.
 2. The new person opens it and clicks "File" then "Make a copy". Name it `SMU Wushu Assets DB`. The copy includes the Apps Script program and all the data.
 3. In the copy click "Wushu Assets" then "Set up" and go through Google's permission screens (SETUP.md, step A4). This makes a new API key and two new Drive folders in the new owner's Drive.
 4. In the copy, open Apps Script and make a new deployment (SETUP.md, step A5): "Deploy", "New deployment", "Web app", "Execute as: Me", "Who has access: Anyone". Copy the new "Web app URL".
-5. Click "Wushu Assets" then "Install daily email".
+5. Click "Wushu Assets" then "Install monthly email".
 6. On **every phone**: open "Settings", paste the new address and the new key, tap "Test connection" then "Save connection".
 7. When all phones work, the old owner archives the old deployment ("Deploy", "Manage deployments", archive) and deletes or archives the old Sheet, so nobody writes to it by mistake.
 
@@ -55,16 +55,16 @@ Do this at every handover, so the old owner and old committee no longer have acc
 
 Phones with the old key show "Backend key is wrong. Check Settings." until updated. Their changes are kept and sent once the key is fixed.
 
-## 4. Check the daily email address
+## 4. Check the monthly email address
 
 1. Open the "Settings" tab in the Sheet.
 2. Find the row `email_to`. Make sure it is the new Operations Director's address.
-3. Click "Wushu Assets" then "Run daily check now" to test. An email is only sent when there is something to report.
+3. Click "Wushu Assets" then "Run check now" to test. An email is only sent when there is something to report.
 
 ## 5. PDPA reminder
 
 - The Sheet holds borrowers' names and contacts. Share the Sheet only with committee members who need it, and remove people who have left.
-- Borrower details are deleted automatically 6 months after the last return, by the daily check. That only runs while "Install daily email" is on, so keep it on.
+- Borrower details are deleted automatically 6 months after the last return, by the monthly check (so within a month of the 6-month mark). That only runs while "Install monthly email" is on, so keep it on.
 - Do not copy borrower names or contacts into chats, emails or the GitHub project.
 - Export files list items, not borrowers.
 - Old committee members should delete the app from their phones.
@@ -91,6 +91,6 @@ In the GitHub project, linked from `README.md`:
 - [ ] New owner can open the Sheet and both folders.
 - [ ] New API key works on the new owner's phone.
 - [ ] All committee phones updated, or the app removed from phones that should lose access.
-- [ ] Daily email installed under the new owner, `email_to` correct.
+- [ ] Monthly email installed under the new owner, `email_to` correct.
 - [ ] GitHub project and Pages under the new owner, app loads.
 - [ ] Export made and attached to the handover form.

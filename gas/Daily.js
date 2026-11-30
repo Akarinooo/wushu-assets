@@ -184,7 +184,15 @@ function installDailyTrigger() {
   notify_('Daily email on', 'The daily check now runs every morning around 8 am.');
 }
 
+// Sheet menu: Wushu Assets > Install monthly email. Runs on the 1st of each month around 8 am.
+// Replaces any daily timer (only one timer runs the check). Safe to run again.
+function installMonthlyTrigger() {
+  deleteDailyTriggers_();
+  ScriptApp.newTrigger('dailyJob').timeBased().onMonthDay(1).atHour(8).create();
+  notify_('Monthly email on', 'The check now runs on the 1st of every month around 8 am.');
+}
+
 function removeDailyTrigger() {
   var n = deleteDailyTriggers_();
-  notify_('Daily email off', n ? 'The daily check is turned off.' : 'The daily check was not on.');
+  notify_('Email check off', n ? 'The scheduled check is turned off.' : 'The scheduled check was not on.');
 }

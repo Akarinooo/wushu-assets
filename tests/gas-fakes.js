@@ -349,6 +349,7 @@ export function makeFakes(options = {}) {
       const builder = {
         timeBased() { spec.type = 'clock'; return builder; },
         everyDays(n) { spec.everyDays = n; return builder; },
+        onMonthDay(d) { spec.onMonthDay = d; return builder; },
         atHour(h) { spec.atHour = h; return builder; },
         create() {
           const t = Object.assign({ id: 'trigger-' + randomUUID() }, spec, {
