@@ -79,3 +79,4 @@ docs/DOMAIN_API.md — Domain function signatures and op rules (contract for app
 docs/SYNC_API.md — phone ↔ Apps Script request/response contract
 tests/client.state-core.test.js — deriveLocal, planBatches, nextRetryDelay, processResults
 tests/client.demo.test.js — demo backend contract and demo seed
+tests/e2e.stockday.test.js — stock check day rehearsal: offline phone (state-core) syncs to gas/ fakes; resilience, Log, export (uses the local seed CSV if present)

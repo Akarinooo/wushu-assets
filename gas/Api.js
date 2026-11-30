@@ -85,7 +85,9 @@ function handleSync_(body) {
     var results = [];
     var logRows = [];
 
+    var stopped = false;
     body.ops.forEach(function (op) {
+      if (stopped) return;
       var now = nowIso_();
       var opId = op && op.op_id !== undefined && op.op_id !== null ? String(op.op_id) : '';
 
@@ -96,6 +98,12 @@ function handleSync_(body) {
       }
 
       var outcome = applyOne_(snap, op, now);
+      if (outcome.retry) {
+        // Drive hiccup: no Log row, so the same op_id can succeed next time. Later ops wait too.
+        results.push({ op_id: opId, ok: false, retry: true, reason: outcome.reason, warning: '', duplicate: false });
+        stopped = true;
+        return;
+      }
       snap = outcome.snapshot;
       var result = { ok: outcome.ok, reason: outcome.reason, warning: outcome.warning };
       var resultJson = JSON.stringify(result);
@@ -121,7 +129,8 @@ function handleSync_(body) {
   }
 }
 
-// -> {ok, reason, warning, snapshot, logData}. logData never contains the photo bytes.
+// -> {ok, reason, warning, snapshot, logData, retry}. logData never contains the photo bytes.
+// retry: true when saving the photo to Drive failed; the op is not logged and can be sent again.
 function applyOne_(snap, op, now) {
   if (!op || typeof op !== 'object') {
     return { ok: false, reason: 'Empty action.', warning: '', snapshot: snap, logData: null };
@@ -143,7 +152,7 @@ function applyOne_(snap, op, now) {
       var blob = Utilities.newBlob(bytes, 'image/jpeg', String(data.photo.photo_id) + '.jpg');
       savedFile = photoFolder_().createFile(blob);
     } catch (err) {
-      return { ok: false, reason: 'Could not save the photo: ' + (err && err.message ? err.message : String(err)),
+      return { ok: false, retry: true, reason: 'Photo upload failed. It will try again.',
         warning: '', snapshot: snap, logData: logData };
     }
     logData = { photo: Object.assign({}, data.photo, { drive_file_id: savedFile.getId() }) };

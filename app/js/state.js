@@ -23,6 +23,9 @@ let retryTimer = null;
 let again = false; // something changed while a sync was running
 let generation = 0; // bumped on reset so an in-flight sync does not write old data
 let started = false;
+let progress = null; // {done, total} ops while a sync sends the outbox
+let wakeLock = null; // screen wake lock held while the outbox is being sent
+let wantWake = false;
 const listeners = new Set();
 const photoUrls = new Map();
 
@@ -57,6 +60,27 @@ async function loadFromDb() {
   problems = (await db.getAll('problems')).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
+// Keep the screen on while sending, so the phone does not sleep mid-sync. Best effort.
+async function acquireWake() {
+  wantWake = true;
+  if (wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!wantWake || wakeLock) { lock.release().catch(() => {}); return; }
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  } catch (err) {
+    // Not allowed (battery saver, no permission): sync anyway.
+  }
+}
+
+function releaseWake() {
+  wantWake = false;
+  const lock = wakeLock;
+  wakeLock = null;
+  if (lock) lock.release().catch(() => {});
+}
+
 function clearRetry() {
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
@@ -83,6 +107,10 @@ export async function init() {
   started = true;
   window.addEventListener('online', () => { retryAttempt = 0; clearRetry(); notify(); autoSync('online'); });
   window.addEventListener('offline', notify);
+  // The browser drops the wake lock when the app is hidden; take it again on return if still syncing.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && syncing && wantWake) acquireWake();
+  });
   setInterval(() => { if (document.visibilityState === 'visible') autoSync('timer'); }, SYNC_EVERY_MS);
   notify();
   autoSync('init');
@@ -98,6 +126,7 @@ export function getState() {
     lastSyncAt,
     online: navigator.onLine,
     syncing,
+    syncProgress: progress ? Object.assign({}, progress) : null,
     lastError
   };
 }
@@ -181,20 +210,21 @@ function handleFailure(res) {
   scheduleRetry();
 }
 
+// -> list of ops the server asked to send again later ([] when none).
 async function applyBatchResult(batch, res, gen) {
-  const { remove, problems: probs } = processResults(batch, res.results);
-  if (gen !== generation) return;
+  const { remove, problems: probs, retry } = processResults(batch, res.results);
+  if (gen !== generation) return retry;
   const problemIds = new Set(probs.map((p) => p.op.op_id));
   const at = nowIso();
   for (const p of probs) {
     const row = { op_id: p.op.op_id, op: p.op, reason: p.reason, at };
-    if (gen !== generation) return;
+    if (gen !== generation) return retry;
     await db.put('problems', row);
     problems = problems.filter((x) => x.op_id !== row.op_id).concat([row]);
   }
   const removeSet = new Set(remove);
   for (const rec of outbox.filter((r) => removeSet.has(r.op.op_id))) {
-    if (gen !== generation) return;
+    if (gen !== generation) return retry;
     await db.del('outbox', rec.seq);
     if (rec.op.op === 'photo.remove') await dropPhotoLocal(rec.op.data.photo_id);
     if (rec.op.op === 'photo.add' && !problemIds.has(rec.op.op_id)) {
@@ -203,8 +233,9 @@ async function applyBatchResult(batch, res, gen) {
     }
   }
   outbox = outbox.filter((r) => !removeSet.has(r.op.op_id));
-  if (gen !== generation) return;
+  if (gen !== generation) return retry;
   await storeServer(res, gen);
+  return retry;
 }
 
 // Send the outbox (or pull when it is empty). Safe to call any time.
@@ -225,14 +256,26 @@ export async function syncNow() {
       if (!res || !res.ok) { failed = true; handleFailure(res); return; }
       await storeServer(res, gen);
     } else {
+      acquireWake();
       const batches = planBatches(outbox.map((r) => r.op));
+      const total = batches.reduce((n, b) => n + b.length, 0);
+      progress = total > 5 ? { done: 0, total } : null;
       for (const batch of batches) {
         const ops = await Promise.all(batch.map(withPhoto));
         const res = await send({ action: 'sync', ops });
         if (gen !== generation) return;
         if (!res || !res.ok) { failed = true; handleFailure(res); return; }
-        await applyBatchResult(batch, res, gen);
+        const retry = await applyBatchResult(batch, res, gen);
         if (gen !== generation) return;
+        if (retry.length) {
+          // A photo upload failed for now: keep it (and what follows) in the outbox, try again later.
+          failed = true;
+          lastError = retry[0].reason;
+          scheduleRetry();
+          return;
+        }
+        retryAttempt = 0; // progress made: the next failure starts the backoff from the short wait
+        if (progress) progress.done += batch.length;
         rederive();
         notify();
       }
@@ -247,6 +290,8 @@ export async function syncNow() {
     }
   } finally {
     syncing = false;
+    progress = null;
+    releaseWake();
     rederive();
     notify();
     if (again && !failed) { again = false; syncNow(); }

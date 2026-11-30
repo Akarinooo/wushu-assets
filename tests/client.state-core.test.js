@@ -98,3 +98,18 @@ test('processResults removes ok and rejected ops, reports rejected', () => {
   assert.equal(problems[0].op, ops[1]);
   assert.equal(problems[0].reason, 'Already returned.');
 });
+
+test('processResults keeps retry:true ops in the outbox and does not report them as problems', () => {
+  const ops = [fake('r', 1), fake('r', 2)];
+  const results = [{ op_id: 'r1', ok: false, retry: true, reason: 'Photo upload failed. It will try again.' }];
+  const { remove, problems, retry } = core.processResults(ops, results);
+  assert.deepEqual(remove, []);
+  assert.deepEqual(problems, []);
+  assert.equal(retry.length, 1);
+  assert.equal(retry[0].op, ops[0]);
+  assert.equal(retry[0].reason, 'Photo upload failed. It will try again.');
+  // No result for r2: it stays too.
+  const ok = core.processResults(ops, [{ op_id: 'r1', ok: true }]);
+  assert.deepEqual(ok.retry, []);
+  assert.deepEqual(ok.remove, ['r1']);
+});
