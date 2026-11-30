@@ -279,6 +279,25 @@ test('photo.add: loose evidence photo with no item needs a caption', () => {
   }
 });
 
+test('photo.remove', () => {
+  let s = frozen();
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p1', tag: T('18-002'), kind: 'damage' } }), NOW));
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p2', tag: T('18-002'), kind: 'condition' } }), NOW));
+  const out = D.applyOp(s, op('photo.remove', { photo_id: 'p1', at: NOW }), NOW);
+  assert.deepEqual(out.photos.map((p) => p.photo_id), ['p2']);
+  assert.equal(s.photos.length, 2, 'input not mutated');
+  assert.equal(out.items, s.items, 'other tables untouched');
+  rejects(out, op('photo.remove', { photo_id: 'p1', at: NOW }), /No photo with that id/);
+  rejects(s, op('photo.remove', { photo_id: 'nope', at: NOW }), /No photo with that id/);
+});
+
+test('photo.remove works on a loose evidence photo', () => {
+  let s = frozen();
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p1', tag: '', kind: 'evidence', caption: 'Carpet' } }), NOW));
+  const out = D.applyOp(s, op('photo.remove', { photo_id: 'p1', at: NOW }), NOW);
+  assert.equal(out.photos.length, 0);
+});
+
 test('borrower.purge', () => {
   const s = deepFreeze(snap({
     borrowers: [borrower('b1'), borrower('b2'), borrower('b3', { purged_at: NOW })],

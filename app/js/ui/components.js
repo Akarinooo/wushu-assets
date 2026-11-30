@@ -89,14 +89,14 @@ export function openSheet(title, build, { onClose } = {}) {
 }
 
 // Resolves true when the user confirms.
-export function confirmDialog(title, message, okLabel = 'Yes') {
+export function confirmDialog(title, message, okLabel = 'Yes', { danger = false, cancelLabel = 'Cancel' } = {}) {
   return new Promise((resolve) => {
     let answer = false;
     openSheet(title, (close) => [
       message ? h('p', null, message) : null,
       h('div', { class: 'stack' },
-        h('button', { type: 'button', class: 'btn-primary', onclick: () => { answer = true; close(); } }, okLabel),
-        h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel'))
+        h('button', { type: 'button', class: danger ? 'btn btn-danger' : 'btn-primary', onclick: () => { answer = true; close(); } }, okLabel),
+        h('button', { type: 'button', class: 'btn', onclick: close }, cancelLabel))
     ], { onClose: () => resolve(answer) });
   });
 }
@@ -259,6 +259,27 @@ export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } =
     }, 'Save photo');
     return [input, pick, preview, field('What it shows', kind), field('Caption', caption), err, save];
   }, { onClose });
+}
+
+// Sheet with one photo shown large and a "Remove photo" button (asks first, works offline).
+export function photoViewSheet(photo, url, alt) {
+  const kind = String(photo.kind || '');
+  openSheet(kind.charAt(0).toUpperCase() + kind.slice(1) + ' photo', (close) => [
+    h('img', { src: url, alt, class: 'photo-full' }),
+    photo.caption ? h('p', null, photo.caption) : null,
+    h('p', { class: 'hint' }, 'Taken ' + fmtDate(photo.taken_at) + (photo.by ? ' by ' + photo.by : '')),
+    h('button', {
+      type: 'button', class: 'btn btn-danger',
+      onclick: async () => {
+        if (!(await confirmDialog('Remove this photo?',
+          "It's moved to the bin in your Google Drive and can be restored there for 30 days.", 'Remove', { danger: true, cancelLabel: 'Keep' }))) return;
+        if (await runOp('photo.remove', { photo_id: photo.photo_id, at: nowIso() })) {
+          close();
+          toast('Photo removed');
+        }
+      }
+    }, 'Remove photo')
+  ]);
 }
 
 // ---- Icons (simple line drawings, decorative: the button or tab carries the words) ----

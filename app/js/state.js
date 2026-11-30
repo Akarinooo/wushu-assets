@@ -117,12 +117,36 @@ export async function dispatch(opName, data, { photoBlob } = {}) {
     if (!photoBlob) return { ok: false, reason: 'Take a photo first.', warning: '' };
     await db.put('photos', { photo_id: op.data.photo.photo_id, blob: photoBlob, uploaded: false });
   }
+  if (opName === 'photo.remove') {
+    const id = op.data.photo_id;
+    const pendingAdd = outbox.find((r) => r.op.op === 'photo.add' && r.op.data.photo.photo_id === id);
+    if (!pendingAdd) {
+      await dropPhotoLocal(id);
+    } else if (!syncing) {
+      // The photo never reached the server: drop its add op and its blob instead of sending both.
+      await db.del('outbox', pendingAdd.seq);
+      outbox = outbox.filter((r) => r !== pendingAdd);
+      await dropPhotoLocal(id);
+      rederive();
+      notify();
+      return { ok: true, reason: '', warning: '' };
+    }
+    // else a sync is running and may be sending the add: queue the remove; the blob goes once it syncs.
+  }
   const seq = await db.put('outbox', { op });
   outbox.push({ seq, op });
   rederive();
   notify();
   autoSync('dispatch');
   return { ok: true, reason: '', warning: v.warning || '' };
+}
+
+// Forget a photo's local copy: the stored blob and any cached object URL.
+async function dropPhotoLocal(id) {
+  await db.del('photos', id);
+  const url = photoUrls.get(id);
+  if (url) URL.revokeObjectURL(url);
+  photoUrls.delete(id);
 }
 
 // A photo.add op travels with its JPEG; the stored op never holds the base64.
@@ -172,6 +196,7 @@ async function applyBatchResult(batch, res, gen) {
   for (const rec of outbox.filter((r) => removeSet.has(r.op.op_id))) {
     if (gen !== generation) return;
     await db.del('outbox', rec.seq);
+    if (rec.op.op === 'photo.remove') await dropPhotoLocal(rec.op.data.photo_id);
     if (rec.op.op === 'photo.add' && !problemIds.has(rec.op.op_id)) {
       const ph = await db.get('photos', rec.op.data.photo.photo_id);
       if (ph && gen === generation) await db.put('photos', Object.assign({}, ph, { uploaded: true }));

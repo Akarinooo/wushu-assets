@@ -3,7 +3,7 @@
 import { h, fill, go, replace, fmtDate, nowIso, today, itemHash } from './dom.js';
 import {
   chip, statusChips, findItem, typeOf, borrowerName, openSheet, confirmDialog, toast, errorLine,
-  runOp, field, photoSheet, empty
+  runOp, field, photoSheet, photoViewSheet, empty
 } from './components.js';
 import { getState, getPhotoUrl } from '../state.js';
 
@@ -184,14 +184,13 @@ function photoStrip(snap, item) {
     .sort((a, b) => (a.taken_at < b.taken_at ? 1 : -1));
   if (!photos.length) return empty('No photos yet');
   return h('div', { class: 'photo-strip' }, photos.map((p) => {
-    const box = h('button', { type: 'button', class: 'thumb', 'aria-label': 'Photo: ' + p.kind },
-      h('span', { class: 'thumb-wait' }, '…'));
     const label = (p.caption || p.kind) + ' · ' + fmtDate(p.taken_at);
+    const box = h('button', { type: 'button', class: 'thumb', 'aria-label': 'Open photo, ' + p.kind + ', ' + fmtDate(p.taken_at) },
+      h('span', { class: 'thumb-wait' }, '…'));
     getPhotoUrl(p).then((url) => {
       if (url) {
         fill(box, h('img', { src: url, alt: label }));
-        box.onclick = () => openSheet(p.kind.charAt(0).toUpperCase() + p.kind.slice(1) + ' photo', () => [
-          h('img', { src: url, alt: label, class: 'photo-full' }), h('p', { class: 'hint' }, label)]);
+        box.onclick = () => photoViewSheet(p, url, label);
       } else {
         fill(box, h('span', { class: 'thumb-missing' }, 'Photo not on this phone'));
       }

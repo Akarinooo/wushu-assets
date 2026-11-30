@@ -1,7 +1,7 @@
 // Stock check results. Nothing changes until the user picks an action per row.
 
 import { h, fill, go, fmtDate, nowIso, itemHash } from './dom.js';
-import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, sortedTypes, borrowerName } from './components.js';
+import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, photoViewSheet, sortedTypes, borrowerName } from './components.js';
 import { itemThumb } from './pickers.js';
 import { getState, getPhotoUrl } from '../state.js';
 
@@ -34,8 +34,12 @@ function loosePhotos(snap, scan) {
   const photos = (snap.photos || []).filter((p) => !p.tag && p.caption === caption && owner(p) === scan);
   if (!photos.length) return null;
   return h('div', { class: 'photo-strip' }, photos.map((p) => {
-    const box = h('span', { class: 'thumb-sm thumb-tile' }, '…');
-    getPhotoUrl(p).then((url) => { fill(box, url ? h('img', { src: url, alt: caption }) : h('span', { class: 'hint' }, 'Photo not on this phone')); });
+    const box = h('button', { type: 'button', class: 'thumb-sm thumb-tile', 'aria-label': 'Open photo, ' + p.kind + ', ' + fmtDate(p.taken_at) }, '…');
+    getPhotoUrl(p).then((url) => {
+      if (!url) { fill(box, h('span', { class: 'hint' }, 'Photo not on this phone')); return; }
+      fill(box, h('img', { src: url, alt: caption }));
+      box.onclick = () => photoViewSheet(p, url, caption);
+    });
     return box;
   }));
 }

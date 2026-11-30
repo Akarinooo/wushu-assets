@@ -150,10 +150,24 @@ function applyOne_(snap, op, now) {
     toApply = { op_id: op.op_id, at: op.at, by: op.by, op: op.op, data: logData };
   }
 
+  var removedFileId = '';
+  if (op.op === 'photo.remove' && data && typeof data === 'object') {
+    var oldPhoto = (snap.photos || []).filter(function (p) { return String(p.photo_id) === String(data.photo_id); })[0];
+    removedFileId = oldPhoto && oldPhoto.drive_file_id ? String(oldPhoto.drive_file_id) : '';
+  }
+
   try {
     var v = Domain.validateOp(snap, toApply, now);
     var next = Domain.applyOp(snap, toApply, now);
-    return { ok: true, reason: '', warning: v.warning || '', snapshot: next, logData: logData };
+    var warning = v.warning || '';
+    if (removedFileId) {
+      try {
+        DriveApp.getFileById(removedFileId).setTrashed(true);
+      } catch (ignore) {
+        warning = 'Photo file was already gone.';
+      }
+    }
+    return { ok: true, reason: '', warning: warning, snapshot: next, logData: logData };
   } catch (err) {
     if (savedFile) {
       try { savedFile.setTrashed(true); } catch (ignore) { /* best effort */ }

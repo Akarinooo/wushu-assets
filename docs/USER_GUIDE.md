@@ -84,6 +84,8 @@ Open the item, then:
 
 Photos are shrunk on the phone and sent when there is signal. They show under "Photos" on the item page. A photo taken on another phone may show "Photo not on this phone" until you have signal to fetch it.
 
+To remove a photo, tap it under "Photos" (or the small photo in the stock check results), then tap "Remove photo" and "Remove". "Keep" cancels. The photo is moved to the bin in the club's Google Drive, where it can be restored for 30 days. This works without signal and is sent later.
+
 ## Stock check
 
 Use this to count what is really in the store.

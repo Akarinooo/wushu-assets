@@ -261,6 +261,37 @@ test('photo.add saves the JPEG to Drive, sets drive_file_id, keeps base64 out of
   assert.equal(env.drive.files.length, 1);
 });
 
+test('photo.remove deletes the row, bins the Drive file, and is idempotent by op_id', () => {
+  const env = ready();
+  sync(env, baseOps().slice(0, 2));
+  const jpeg = Buffer.from([1, 2, 3]).toString('base64');
+  sync(env, [op('photo.add', { photo: { photo_id: 'p1', tag: `${P}-18-050`, kind: 'condition' }, jpeg_base64: jpeg })]);
+  assert.equal(env.ss.getSheetByName('Photos').getLastRow(), 2);
+  const rm = op('photo.remove', { photo_id: 'p1', at: '2026-11-28T03:00:00Z' });
+  const r = sync(env, [rm]);
+  assert.equal(r.results[0].ok, true, r.results[0].reason);
+  assert.equal(r.results[0].warning, '');
+  assert.equal(env.ss.getSheetByName('Photos').getLastRow(), 1);
+  assert.equal(r.snapshot.photos.length, 0);
+  assert.equal(env.drive.files[0].trashed, true);
+  assert.equal(sync(env, [rm]).results[0].duplicate, true);
+  const again = sync(env, [op('photo.remove', { photo_id: 'p1', at: '2026-11-28T03:00:00Z' })]);
+  assert.equal(again.results[0].ok, false);
+  assert.match(again.results[0].reason, /No photo with that id/);
+});
+
+test('photo.remove still succeeds when the Drive file is already gone', () => {
+  const env = ready();
+  sync(env, baseOps().slice(0, 2));
+  const jpeg = Buffer.from([1, 2, 3]).toString('base64');
+  sync(env, [op('photo.add', { photo: { photo_id: 'p1', tag: `${P}-18-050`, kind: 'condition' }, jpeg_base64: jpeg })]);
+  env.drive.files.length = 0;
+  const r = sync(env, [op('photo.remove', { photo_id: 'p1', at: '2026-11-28T03:00:00Z' })]);
+  assert.equal(r.results[0].ok, true);
+  assert.equal(r.results[0].warning, 'Photo file was already gone.');
+  assert.equal(r.snapshot.photos.length, 0);
+});
+
 test('a rejected photo.add saves no Drive file', () => {
   const env = ready();
   sync(env, baseOps().slice(0, 2));

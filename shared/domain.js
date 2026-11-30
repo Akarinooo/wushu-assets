@@ -753,6 +753,11 @@ var Domain = (function () {
       return ok();
     },
 
+    'photo.remove': function (snap, d) {
+      if (!findBy(table(snap, 'photos'), 'photo_id', d.photo_id)) return bad('No photo with that id.');
+      return ok();
+    },
+
     'borrower.purge': function (snap, d) {
       var b = findBy(table(snap, 'borrowers'), 'borrower_id', d.borrower_id);
       if (!b) return bad('No borrower with that id.');
@@ -972,6 +977,12 @@ var Domain = (function () {
       p.taken_at = str(d.photo.taken_at) || str(op.at);
       p.by = str(d.photo.by) || str(op.by);
       return withTables(snap, { photos: table(snap, 'photos').concat([p]) });
+    },
+
+    'photo.remove': function (snap, d) {
+      return withTables(snap, {
+        photos: table(snap, 'photos').filter(function (p) { return str(p.photo_id) !== str(d.photo_id); })
+      });
     },
 
     'borrower.purge': function (snap, d, op) {
