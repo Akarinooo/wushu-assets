@@ -61,7 +61,7 @@ function parse(hash) {
 }
 
 function pillText(st) {
-  if (st.syncing) return 'Syncing…';
+  if (st.syncing) return st.syncProgress ? 'Syncing ' + st.syncProgress.done + '/' + st.syncProgress.total : 'Syncing…';
   if (!st.online) return st.pendingCount ? 'Offline · ' + st.pendingCount + ' waiting' : 'Offline';
   if (st.pendingCount) return st.pendingCount + ' waiting';
   if (st.lastSyncAt) return 'Synced ' + fmtTime(st.lastSyncAt);

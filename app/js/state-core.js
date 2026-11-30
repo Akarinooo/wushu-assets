@@ -62,17 +62,24 @@ export function nextRetryDelay(attempt) {
 
 // Match server results to sent ops. Every op with a result leaves the outbox;
 // rejected ones are also returned as problems. Ops with no result stay.
+// A result with retry: true (photo upload failed for now) stays in the outbox and is
+// returned in `retry`, not as a problem; the caller tries again later.
 export function processResults(outboxOps, results) {
   const byId = new Map();
   (outboxOps || []).forEach((op) => byId.set(op.op_id, op));
   const remove = [];
   const problems = [];
+  const retry = [];
   const seen = new Set();
   (results || []).forEach((r) => {
     if (!r || !byId.has(r.op_id) || seen.has(r.op_id)) return;
     seen.add(r.op_id);
+    if (!r.ok && r.retry) {
+      retry.push({ op: byId.get(r.op_id), reason: r.reason || 'Upload failed. It will try again.' });
+      return;
+    }
     remove.push(r.op_id);
     if (!r.ok) problems.push({ op: byId.get(r.op_id), reason: r.reason || 'Rejected by the server.' });
   });
-  return { remove, problems };
+  return { remove, problems, retry };
 }
