@@ -2,6 +2,7 @@
 
 import { h, fill, fmtDate, nowIso } from './dom.js';
 import { itemRow, empty, borrowerName } from './components.js';
+import { itemThumb } from './pickers.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
@@ -38,6 +39,6 @@ export function render(view, p) {
       } else if (p.filter === 'issues') {
         extra = issueText(r.status, r.item);
       }
-      return itemRow(snap, r.item, r.status, extra);
+      return itemRow(snap, r.item, r.status, extra, null, itemThumb(snap, r.item));
     }))));
 }

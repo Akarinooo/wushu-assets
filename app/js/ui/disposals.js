@@ -2,6 +2,7 @@
 
 import { h, fill, nowIso } from './dom.js';
 import { itemRow, empty } from './components.js';
+import { itemThumb } from './pickers.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
@@ -26,6 +27,6 @@ export function render(view) {
       const ready = D().disposalReadiness(snap, r.item.tag);
       const next = ready.steps.find((s) => !s.done);
       const text = next ? 'Next: ' + next.label : ready.canMarkDisposed ? 'Ready to mark disposed' : 'Still needed: ' + ready.missing.join(', ');
-      return itemRow(snap, r.item, r.status, text, '#/disposal/' + encodeURIComponent(r.item.tag));
+      return itemRow(snap, r.item, r.status, text, '#/disposal/' + encodeURIComponent(r.item.tag), itemThumb(snap, r.item));
     })));
 }

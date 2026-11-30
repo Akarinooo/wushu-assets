@@ -68,10 +68,10 @@ Client keeps a full snapshot (data is small, ~200 items) plus an outbox of ops `
 Ops: `type.upsert, item.create, item.update, item.assignTag, loan.out, loan.return, borrower.create, stock.start, stock.mark, stock.finish, disposal.update, photo.add`.
 
 ## Key flows
-1. **Find item:** numeric box on Home; live matches show short tag, type and status; tap to open the item.
+1. **Find item:** box on Home (also the Find tab); type digits from the number (any part, e.g. `183`) or words from the type name in any order; live matches show photo, short tag, type and status; tap to open the item.
 2. **Check out:** item page, Check out, pick or add borrower (consent tick), purpose (Training/Performance/Competition/Other), due date (default +7 days), confirm. Only offered when the item is in store.
 3. **Return:** item on loan shows Return; condition OK/damaged, optional note and photo.
-4. **Stock check:** start; each type lists its tags as tap-to-tick chips with found/expected counts; "Add number" for a number not listed; "Unmarked item" records type + note. Finish shows Found, On loan, Possibly missing, Found-not-listed; each row has an explicit action. Nothing changes status by itself.
+4. **Stock check:** start; each type lists its tags as tap-to-tick chips with found/expected counts, or tick from the find box; optional photo on each tick; "Identify by photo" picks the type from a photo and says which number to write; "Something not on the list" records a number not listed, or (no number) adds a `NEW-NN` item or a note with a photo. Finish shows Found, On loan, Possibly missing, Found-not-listed; each row has an explicit action. Nothing changes status by itself.
 5. **New purchase:** type, unit, price, date received, AEM ref, quantity; app shows whether R3 requires a tag and the $1000 form; creates `NEW-NN` records (or assigns tags now, suggesting next free number in the purchase year).
 6. **Disposal:** item, Start disposal, reason + photo; steps ticked in order with dates; Mark disposed enabled only when R5 is met.
 7. **Export (online):** creates a Drive spreadsheet with tabs Assets, Safety, Disposal, Loanables and Changes (since previous export); returns the link.

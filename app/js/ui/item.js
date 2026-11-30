@@ -21,31 +21,75 @@ function detail(label, value, cls) {
 
 // ---- Sheets ----
 
-function assignTagSheet(item) {
-  const snap = getState().snapshot;
-  const year = (D().sgDate(item.received_date) || today()).slice(2, 4);
-  const next = D().nextFreeTag(snap, year);
+// Give a NEW item its tag number: big suggestion chip, year chips, live check of what is typed.
+export function assignTagSheet(item) {
+  const thisYear = Number(today().slice(2, 4));
+  const years = [0, 1, 2, 3].map((n) => String((thisYear - n + 100) % 100).padStart(2, '0'));
+  let year = (D().sgDate(item.received_date) || today()).slice(2, 4);
   openSheet('Write tag number', (close) => {
     const err = errorLine();
-    const input = h('input', { type: 'text', inputmode: 'numeric', class: 'mono big-input', value: next ? D().shortTag(next) : '', autocomplete: 'off' });
+    const input = h('input', { type: 'text', inputmode: 'numeric', class: 'mono big-input', autocomplete: 'off' });
+    const status = h('p', { class: 'hint', 'aria-live': 'polite' });
+    const suggestBox = h('div');
+    const yearBox = h('div', { class: 'section-filter', role: 'group', 'aria-label': 'Year bought' });
+    const otherYear = h('input', { type: 'text', inputmode: 'numeric', maxlength: '2', class: 'mono', placeholder: 'e.g. 19', autocomplete: 'off', 'aria-label': 'Other year, 2 digits' });
+    let other = !years.includes(year);
+    if (other) otherYear.value = year;
+
+    function check() {
+      const s = getState().snapshot;
+      const v = input.value.trim();
+      if (!v) { status.textContent = ''; return null; }
+      const n = D().normalizeTag(v, s.settings);
+      let msg = '';
+      if (!n.ok) msg = n.reason;
+      else if (D().parseTag(n.tag).isTemp) msg = 'Give a real number, like 18-050.';
+      else if (D().isTagTaken(s, n.tag)) msg = D().shortTag(n.tag) + ' is already taken. Numbers are never reused.';
+      status.className = msg ? 'hint warn-text' : 'hint ok-text';
+      status.textContent = msg || '✓ ' + D().shortTag(n.tag) + ' is free.';
+      return msg ? { msg } : { tag: n.tag };
+    }
+
+    function paintYear() {
+      const next = /^\d{2}$/.test(year) ? D().nextFreeTag(getState().snapshot, year) : null;
+      fill(yearBox, years.map((y) => h('button', {
+        type: 'button', class: 'filter-chip', 'aria-pressed': String(!other && y === year),
+        onclick: () => { other = false; year = y; input.value = ''; paintYear(); }
+      }, '20' + y)), h('button', {
+        type: 'button', class: 'filter-chip', 'aria-pressed': String(other),
+        onclick: () => { other = true; paintYear(); otherYear.focus(); }
+      }, 'Other'));
+      otherYear.hidden = !other;
+      fill(suggestBox, next ? h('button', {
+        type: 'button', class: 'suggest-chip mono',
+        onclick: () => { input.value = D().shortTag(next); check(); }
+      }, 'Use ' + D().shortTag(next)) : h('p', { class: 'hint' }, other && !/^\d{2}$/.test(year) ? 'Type the 2-digit year.' : 'No free number left in that year.'));
+      if (!input.value && next) input.value = D().shortTag(next);
+      check();
+    }
+    otherYear.addEventListener('input', () => { year = otherYear.value.trim(); input.value = ''; paintYear(); otherYear.focus(); });
+    input.addEventListener('input', () => { err.set(''); check(); });
+
     const save = h('button', {
       type: 'button', class: 'btn-primary',
       onclick: async () => {
-        const s = getState().snapshot;
-        const n = D().normalizeTag(input.value, s.settings);
-        if (!n.ok) { err.set(n.reason); return; }
-        if (D().parseTag(n.tag).isTemp) { err.set('Give a real number, like 18-050.'); return; }
-        if (D().isTagTaken(s, n.tag)) { err.set(D().shortTag(n.tag) + ' is already taken. Numbers are never reused.'); return; }
-        const ok = await runOp('item.assignTag', { temp_id: item.tag, tag: n.tag, tagged_date: today() }, err);
+        const r = check();
+        if (!r) { err.set('Type the number you wrote.'); return; }
+        if (r.msg) { err.set(r.msg); return; }
+        const ok = await runOp('item.assignTag', { temp_id: item.tag, tag: r.tag, tagged_date: today() }, err);
         if (!ok) return;
         close();
         toast('Tag number saved');
-        replace(itemHash(n.tag));
+        replace(itemHash(r.tag));
       }
     }, 'Save number');
+    paintYear();
     return [
-      h('p', null, 'Pick any unused number for the year it was bought (20' + year + '). Write it on the item with the paint marker.'),
-      field('Tag number', input, next ? 'Suggested: next free number for 20' + year + '.' : ''),
+      h('p', null, 'Pick the year it was bought, then any unused number. Write it on the item with the paint marker.'),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Year bought'), yearBox, otherYear),
+      suggestBox,
+      field('Tag number', input),
+      status,
       err, save
     ];
   });

@@ -35,18 +35,21 @@ It also:
 
 ## Find an item
 
-1. On the Home screen, type the number in the box at the top, for example `18050`.
-2. Matching items appear as you type. Tap one to open it. Press Enter if there is only one match.
-3. The item page shows where it is, its condition, any borrower, notes, photos and loan history.
+1. On Home, tap the box at the top (or tap "Find" at the bottom of any screen).
+2. Type part of the number, or words from the name. All of these work: `18050`, `18-00`, `003`, `183`, `gui dao`, `dao 18`.
+3. Matches appear as you type, with a photo, the number, the type and where it is. Tap one to open it. Enter opens the first one.
+4. The item page shows where it is, its condition, any borrower, notes, photos and loan history.
 
-If the number is not on the list, the app says "Not on the list" and offers "Add as new item".
+If you typed a full number that is not on the list, the app says "Not on the list" and offers "Add as new item".
 
 Other ways in: tap "In store", "On loan" or "Issues" on Home to see lists grouped by type. Tap "See all items" for everything.
+
+The bar at the bottom has "Home", "Stock check", "Find" and "More" ("Disposals", "Export", "Settings", "Not saved").
 
 ## Check out (lend an item)
 
 1. Open the item. It must be in the store. Tap "Check out".
-2. Pick the borrower from the list, or tap "New borrower" and type the name and the phone number or Telegram handle.
+2. Tap a recent borrower, or type part of their name or contact and tap them. Or tap "New borrower" and type the name and the phone number or Telegram handle.
 3. For a new borrower, tick the box to confirm they agreed to the club's PDPA notice. You cannot continue without it.
 4. Choose the purpose: "Training", "Performance", "Competition" or "Other" (then say what for).
 5. Check the due date. It starts at 7 days from today. Change it if needed.
@@ -85,12 +88,27 @@ Photos are shrunk on the phone and sent when there is signal. They show under "P
 
 Use this to count what is really in the store.
 
-1. On Home tap "Stock check", then "Start stock check".
-2. Items are grouped by type. Open a type and tap each number you can see in the store. It turns ticked. The count (like 4/6) goes up.
-3. Found something with a number that is not on the list? Tap "Add number", type it, and save. It is recorded under "Not on the list".
-4. Found something with no number? Tap "Unmarked item", pick the type (or "Not sure"), add a note, and save.
-5. Tapped something by mistake? Tap it again to untick. Under "Not on the list" use "Remove".
-6. When done, tap "Finish check" and confirm.
+1. Tap "Stock check" (bottom bar or Home), then "Start stock check".
+2. The top of the screen shows how many are found (like "34 of 88 found") and a box "Find a number or name". Type a number or name and tap the match to tick it. If it is ticked already, the app says so.
+3. Or open a type and tap each number you can see. It turns green with a ✓. Tap it again to untick.
+4. "Ask for a photo when I tick" is on at first: each tick opens the camera for a proof photo. Cancel the camera and the tick stays. Untick the box to stop the photos.
+5. The small camera button next to each number adds a photo of that item. A dot on a number means it has a photo.
+6. Use the chips "All", "Weapons", "Costumes", "Equipment" to show one section at a time. Each chip shows found/expected.
+7. When done, tap "Finish check" and confirm.
+
+### Writing numbers for the first time
+
+Each type with unticked items shows "Next number to write: 18-004" and a button "Write and tick". Or use "Identify by photo" (below). Both tell you which number to write and tick it for you.
+
+### Something not on the list
+
+Tap "Something not on the list". It asks "Does it have a number written on it?"
+
+- **Yes:** type the number. If it is on the list it is ticked. If not, add a note and tap "Save". It shows under "Not on the list".
+- **No:** opens "Not on the list" (below).
+- **Old item from the 2026 disposal form:** opens "Not on the list" with the note "On 2026 disposal form" and "Just note it (no item)" already chosen.
+
+Under "Not on the list" on the stock check screen, "Remove" takes a line back out.
 
 ### The results
 
@@ -103,10 +121,36 @@ After finishing you see:
 
 **Nothing changes by itself.** You choose what to do with each row. Open the last check again from the stock check screen ("Last check: ... see results").
 
+## Identify by photo
+
+For an item with no number written on it yet. Open it from the stock check screen or Home ("Identify by photo").
+
+1. The camera opens. Take a photo of the item. (If it does not open, tap "Take photo".)
+2. "What is it?": tap the type. Type in "Filter" to narrow the list. "Something else" makes a new type.
+3. During a stock check the app shows "Write this number on it:" and a big number, for example `18-004`. Write it on the item. To use another free number, tap one under "or pick another".
+4. Tap "Done, I wrote 18-004". The item is ticked and the photo is saved with it.
+5. Tap "Next item" for the next one, or "Back to stock check".
+
+If every item of that type is already ticked, the app says "This one is extra". Tap "Add it as extra" (see below).
+
+With no stock check running, the app shows "Which one is it?". Tap the item and the photo is added to it.
+
+## Not on the list
+
+For something in the store that is not on the list.
+
+1. Take a photo (the camera opens by itself; "Take photo" if not).
+2. "What is it?": tap the type (or "Change").
+3. "Condition": "OK" or "Damaged". Add a note if useful, for example "found in blue bag".
+4. Choose what to do:
+   - **"Add as new item"** (the usual choice). Gives it a temporary number like `NEW-03` and ticks it. The app says "Added as NEW-03. Give it a number within 7 days." Tap "Give it a number now" to choose the number straight away.
+   - **"Just note it (no item)"** (only during a stock check). Saves the note and the photo with the check, without adding an item. Use it for old items from the 2026 disposal form.
+5. Tap "Add as new item" or "Save note".
+
 ## New purchase and tagging later
 
 1. On Home tap "New purchase".
-2. Pick the "Type" (or choose "New type..." at the end of the list and fill in the name, section and how it is counted).
+2. Tap the "Type" (type in the filter box to narrow it). For a new type tap "Something else" at the end and fill in the name, section and how it is counted.
 3. Fill in "Price for one ($)", "Quantity", "Lasts a year or more?" and "Date received". "AEM ref" and "Vendor" are optional.
 4. The box below tells you if a tag is needed, if one tag may be shared, and if the $1000 form is needed.
 5. Choose "Tag later (within 7 days)" or "Tag now".
@@ -122,7 +166,7 @@ When the item is tagged later:
 
 1. Open the item (it shows a warning like "Needs tag by ..."). Home also shows "items need a tag this week".
 2. Tap "Write tag number".
-3. Pick the number. The app suggests the next free one for the year it was received. Any unused number in that year works.
+3. Tap the year it was bought (or "Other"), then tap the big "Use 26-001" button, or type any unused number. The line under the box says if the number is free.
 4. Write that number on the item with the paint marker.
 5. Tap "Save number".
 
@@ -172,7 +216,7 @@ Switching replaces the data on that phone. Changes not yet synced would be lost,
 
 ## What the app does not do
 
-- **No scanning.** There are no barcodes or QR codes. Tag numbers are written on items with a paint marker and typed in.
+- **No scanning.** There are no barcodes or QR codes. Tag numbers are written on items with a paint marker. Photos are proof only: the app does not read numbers from photos, you pick the type.
 - **No first-aid stock.** The Safety list is copied through to the export unchanged. It is not tracked in the app.
 - **No AEM drafting.** It does not write AEM requests or check the 92% spend rule. You can type an AEM reference on a purchase, that is all.
 - It does not take loan requests from members, lend to other clubs, send Telegram alerts or draw charts.

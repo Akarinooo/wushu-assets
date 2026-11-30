@@ -1,33 +1,14 @@
 // New purchase: type, price, quantity, life; shows the SSU tag rule; creates NEW ids or tagged items.
 
-import { h, fill, replace, today, nowIso, uuid, money, itemHash } from './dom.js';
-import { openSheet, errorLine, runOp, field, toggleGroup, toast, sortedTypes } from './components.js';
+import { h, fill, replace, today, nowIso, money, itemHash } from './dom.js';
+import { errorLine, runOp, field, toggleGroup, toast, typeOf } from './components.js';
+import { typePicker, typeThumbEl } from './pickers.js';
 import { getState } from '../state.js';
 
 const D = () => globalThis.Domain;
 
 export const title = 'New purchase';
 export const live = false;
-
-const SECTIONS = [{ value: 'weapons', label: 'Weapons' }, { value: 'costumes', label: 'Costumes' }, { value: 'equipment', label: 'Equipment' }];
-const UNITS = [{ value: 'piece', label: 'Piece' }, { value: 'pair', label: 'Pair' }, { value: 'set', label: 'Set' }];
-
-function newTypeSheet(onCreated) {
-  openSheet('New type', (close) => {
-    const err = errorLine();
-    const name = h('input', { type: 'text', placeholder: 'e.g. Staff (Gun)', autocomplete: 'off' });
-    const section = toggleGroup(SECTIONS, 'weapons', null, 'toggles-3');
-    const unit = toggleGroup(UNITS, 'piece', null, 'toggles-3');
-    const save = h('button', { type: 'button', class: 'btn-primary' }, 'Add type');
-    save.addEventListener('click', async () => {
-      const snap = getState().snapshot;
-      const maxOrder = Math.max(0, ...(snap.types || []).map((t) => Number(t.order) || 0));
-      const type = { type_id: uuid(), name: name.value.trim(), section: section.value, unit: unit.value, order: maxOrder + 1 };
-      if (await runOp('type.upsert', { type }, err)) { close(); onCreated(type.type_id); }
-    });
-    return [field('Name', name), field('Section', section), field('Counted as', unit), err, save];
-  });
-}
 
 export function render(view, p) {
   const err = errorLine();
@@ -39,25 +20,24 @@ export function render(view, p) {
   })();
 
   // --- Type ---
-  const typeSel = h('select');
-  function fillTypes(selectedId) {
-    fill(typeSel,
-      h('option', { value: '' }, 'Pick a type'),
-      sortedTypes(getState().snapshot).map((t) => h('option', { value: t.type_id, selected: t.type_id === selectedId }, t.name)),
-      h('option', { value: '__new' }, 'New type…'));
-    typeSel.value = selectedId || '';
-  }
-  let lastType = p.query.get('type') || '';
-  fillTypes(lastType);
-  typeSel.addEventListener('change', () => {
-    if (typeSel.value === '__new') {
-      typeSel.value = lastType;
-      newTypeSheet((id) => { lastType = id; fillTypes(id); update(); });
+  let typeId = p.query.get('type') || '';
+  let picking = !typeId;
+  const typeBox = h('div', { class: 'field' });
+  function paintType() {
+    const snap = getState().snapshot;
+    const t = typeOf(snap, typeId);
+    if (t && !picking) {
+      fill(typeBox, h('span', { class: 'field-label' }, 'Type'),
+        h('div', { class: 'chosen-type' }, typeThumbEl(snap, t), h('span', { class: 'sum-name' }, t.name),
+          h('button', { type: 'button', class: 'btn small inline', onclick: () => { picking = true; paintType(); } }, 'Change')));
       return;
     }
-    lastType = typeSel.value;
-    update();
-  });
+    fill(typeBox, h('span', { class: 'field-label' }, 'Type'), typePicker({
+      snapshot: () => getState().snapshot, includeOther: true, selected: typeId,
+      onPick: (picked) => { typeId = String(picked.type_id); picking = false; paintType(); update(); }
+    }));
+  }
+  paintType();
 
   const price = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.01', placeholder: '0' });
   const qty = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: '1' });
@@ -132,11 +112,11 @@ export function render(view, p) {
   save.addEventListener('click', async () => {
     err.set('');
     const c = current();
-    if (!typeSel.value || typeSel.value === '__new') { err.set('Pick a type first.'); return; }
+    if (!typeOf(getState().snapshot, typeId)) { err.set('Pick a type first.'); return; }
     if (!received.value) { err.set('Give the date received.'); return; }
     const shared = c.req.shareOneTag;
     const base = {
-      type_id: typeSel.value, location: 'store', condition: 'ok', received_date: received.value,
+      type_id: typeId, location: 'store', condition: 'ok', received_date: received.value,
       price_text: shared ? money(c.unitPrice * c.quantity) : money(c.unitPrice),
       notes: shared ? c.quantity + ' pieces at ' + money(c.unitPrice) + ' each, one tag' : '',
       aem_ref: aem.value.trim(), vendor: vendor.value.trim()
@@ -175,7 +155,7 @@ export function render(view, p) {
   update();
   fill(view, h('div', { class: 'stack' },
     prefill ? h('p', null, 'Adding ', h('span', { class: 'mono strong' }, D().shortTag(prefill))) : null,
-    field('Type', typeSel),
+    typeBox,
     field('Price for one ($)', price),
     field('Quantity', qty),
     field('Lasts a year or more?', life),
