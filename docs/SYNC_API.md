@@ -26,6 +26,7 @@ Failure: `{ "ok": false, "code": "bad_key" | "bad_request" | "busy" | "error", "
 - Each op_id is processed once. The Log tab stores the op_id and its result; a repeated op_id returns the stored result with `duplicate: true` and changes nothing.
 - A rejected op is logged and returned with `ok: false, reason`; later ops in the same batch still run.
 - `photo.add`: server saves the JPEG to the photos folder, sets `photo.drive_file_id`, then applies the op. The base64 is never written to the Log.
+- `photo.remove`: after the op is applied, the photo's Drive file is moved to the Drive bin (restorable for 30 days). A file already gone gives the warning "Photo file was already gone." and the op still succeeds.
 - Snapshot = every table plus `settings` (with `reserved_tags` as an array). All values are strings or numbers as stored; dates stay `YYYY-MM-DD` strings and timestamps ISO strings.
 
 ## Client rules

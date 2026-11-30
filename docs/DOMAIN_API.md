@@ -48,6 +48,7 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 | `stock.start` / `stock.mark` / `stock.finish` | `{check}` / `{check_id, tag, kind, note, unmark}` / `{check_id, finished_at}` | kind `listed`/`unlisted`/`unmarked`; marking a finished check is rejected |
 | `disposal.update` | `{tag, step, at, reason?, approval_ref?}` | steps in order; `approved` needs approval_ref; step `disposed` needs `canMarkDisposed`, then item location = disposed, `disposed_at` set. Starting a disposal sets item condition `for_disposal` |
 | `photo.add` | `{photo}` | metadata only here; server adds `drive_file_id`. `tag` must be an item, except a loose `evidence` photo: `tag` '' with a non-empty caption (something found with no number) |
+| `photo.remove` | `{photo_id, at}` | photo must exist; deletes its row. The server also moves the Drive file to the bin (see SYNC_API) |
 | `borrower.purge` | `{borrower_id, at}` | server only; no open loans; blanks name and contact, sets purged_at |
 
 ## Export and jobs
