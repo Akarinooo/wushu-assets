@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = 'wushu-assets-' + CACHE_VERSION;
 
 // Later tasks: add new app files to this list.
@@ -37,6 +37,12 @@ const APP_FILES = [
   './manifest.webmanifest',
   '../shared/domain.js',
   './icons/icon.svg',
+  './icons/icon-maskable.svg',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './fonts/SpaceGrotesk-latin.woff2',
+  './fonts/JetBrainsMono-500-latin.woff2',
 ];
 
 self.addEventListener('install', (event) => {

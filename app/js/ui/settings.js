@@ -116,11 +116,11 @@ export function render(view) {
 
   fill(view, h('div', { class: 'stack' },
     field('Your name', name), saveName, err,
-    h('h2', null, 'Sync'),
+    h('h2', { class: 'label' }, 'Sync'),
     status,
-    h('h2', null, 'Data'),
+    h('h2', { class: 'label' }, 'Data'),
     dataBlock,
-    h('h2', null, 'Privacy'),
+    h('h2', { class: 'label' }, 'Privacy'),
     h('p', { class: 'hint' }, 'Borrowers are stored with a name and one contact only, after they agree to the club’s PDPA notice. Their details are deleted 6 months after their last return. The data lives in the club’s Google Sheet; this phone keeps a copy so the app works without signal.'),
     h('p', { class: 'hint' }, 'App version ' + D().version)));
 

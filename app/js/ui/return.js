@@ -62,7 +62,7 @@ export function render(view, p) {
   fill(view, h('div', { class: 'stack' },
     h('p', null, h('span', { class: 'mono strong' }, D().shortTag(item.tag)), ' ', typeName(snap, item.type_id)),
     h('p', { class: 'hint' }, 'Out to ' + borrowerName(snap, loan.borrower_id) + ' since ' + fmtDate(loan.out_at) + ', due ' + fmtDate(loan.due_date)),
-    h('h2', null, 'Condition'),
+    h('h2', { class: 'label' }, 'Condition'),
     cond,
     field('Note', note),
     fileInput, photoBtn, preview,

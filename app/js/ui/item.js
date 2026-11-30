@@ -331,8 +331,8 @@ export function render(view, p) {
       drow && drow.disposed_at ? detail('Disposed', fmtDate(drow.disposed_at)) : null,
       detail('Full number', item.tag, 'mono')),
     secondary.length ? h('div', { class: 'stack' }, secondary) : null,
-    h('h2', null, 'Photos'),
+    h('h2', { class: 'label' }, 'Photos'),
     photoStrip(snap, item),
-    h('h2', null, 'Loan history'),
+    h('h2', { class: 'label' }, 'Loan history'),
     history(snap, item)));
 }

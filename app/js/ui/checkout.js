@@ -146,11 +146,11 @@ export function render(view, p) {
   renderResults();
   fill(view, h('div', { class: 'stack' },
     h('p', null, h('span', { class: 'mono strong' }, D().shortTag(item.tag)), ' ', typeName(snap, item.type_id)),
-    h('h2', null, 'Borrower'),
+    h('h2', { class: 'label' }, 'Borrower'),
     pickWrap, newForm, modeBtn,
-    h('h2', null, 'Purpose'),
+    h('h2', { class: 'label' }, 'Purpose'),
     purpose, other,
-    h('h2', null, 'Due back'),
+    h('h2', { class: 'label' }, 'Due back'),
     due, quick,
     err, confirm));
 }

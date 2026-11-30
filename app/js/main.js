@@ -21,7 +21,7 @@ import * as problems from './ui/problems.js';
 import * as settings from './ui/settings.js';
 import * as identify from './ui/identify.js';
 import * as extra from './ui/extra.js';
-import { openSheet, icon, ICONS } from './ui/components.js';
+import { openSheet, icon, logo, ICONS } from './ui/components.js';
 
 const ROUTES = [
   [/^\/setup$/, setup, []],
@@ -78,11 +78,14 @@ function renderTopbar() {
     onclick: () => { if (nav.depth > 0) history.back(); else go('#/'); }
   }, '←');
   const title = typeof current.mod.title === 'function' ? current.mod.title(current.params, st) : current.mod.title;
+  // Dot colour only: warn when something needs attention, ok when synced, plain otherwise.
+  const tone = st.lastError ? ' pill-warn pill-error' : !st.online || st.pendingCount ? ' pill-warn'
+    : (!st.syncing && st.lastSyncAt ? ' pill-ok' : '');
   const pill = isSetup ? null : h('button', {
-    type: 'button', class: 'pill' + (st.lastError ? ' pill-warn' : ''), title: st.lastError || 'Sync now',
+    type: 'button', class: 'pill' + tone, title: st.lastError || 'Sync now',
     onclick: () => syncNow()
-  }, pillText(st));
-  fill(topbar, back, h('h1', { class: 'title' }, title), pill);
+  }, h('span', { class: 'pill-dot', 'aria-hidden': 'true' }), pillText(st));
+  fill(topbar, back, isHome ? logo(24) : null, h('h1', { class: 'title' }, title), pill);
 }
 
 // Bottom tabs: Home, Stock check, Find (Home with the find box focused), More.
@@ -113,7 +116,7 @@ function renderNav() {
   }, icon(ic, 24), h('span', null, label));
   fill(bottomnav,
     tab('home', 'Home', ICONS.home, () => go('#/')),
-    tab('stock', 'Stock check', ICONS.check, () => go('#/stock')),
+    tab('stock', 'Check', ICONS.check, () => go('#/stock')),
     tab('find', 'Find', ICONS.find, () => {
       const box = document.querySelector('.ac-input');
       if (current.mod === home && box) { box.focus(); box.select(); } else go('#/?find=1');

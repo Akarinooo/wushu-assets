@@ -20,7 +20,7 @@ app/js/demo-data.js — demo seed data built relative to now (tags only)
 app/js/photos.js — photo compression and base64 helpers
 app/js/ui/ — one file per screen
 app/js/ui/dom.js — h() element builder (text only, no innerHTML), fmtDate/fmtTime, today/plusDays, go/replace, uuid, money
-app/js/ui/components.js — chips, itemRow (optional thumbnail), sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet, pickPhotoFile/capturePhoto (camera), line icons
+app/js/ui/components.js — logo(), chips, itemRow (optional thumbnail), sheets/confirm (<dialog>), toast, errorLine, runOp (dispatch + show reason/warning), toggles, photo sheet, pickPhotoFile/capturePhoto (camera), line icons
 app/js/ui/pickers.js — thumbnails (newest photo per item/type), autocomplete find box, type picker grid, new type sheet
 app/js/ui/setup.js — #/setup: name, demo data or Google Sheet connection
 app/js/ui/home.js — #/: find box (autocomplete; #/?find=1 focuses it), Identify by photo, counts, banners, main actions
@@ -69,7 +69,10 @@ tests/gas.export.test.js — export action: tabs, layout rows, merges, checkboxe
 tests/gas.daily.test.js — dailyJob purge, Log scrub (PDPA), idempotency, email content, no-email case, trigger install
 tests/gas.seed.test.js — Seed tab check (errors, warnings, converted dates), blocked load, full load, second load refused
 app/manifest.webmanifest — PWA manifest
-app/icons/icon.svg — app icon
+app/icons/icon.svg — app icon (logo mark; same drawing as logo() in components.js)
+app/icons/icon-maskable.svg — maskable app icon (mark on a full-bleed background)
+app/icons/icon-180.png, icon-192.png, icon-512.png — PNG icons rendered from the SVGs (180 = apple-touch-icon, from the maskable one)
+app/fonts/ — self-hosted fonts: SpaceGrotesk-latin.woff2 (400-500), JetBrainsMono-500-latin.woff2, OFL.txt (licence), README.md (sources)
 package.json — npm scripts only, no dependencies
 docs/DOMAIN_API.md — Domain function signatures and op rules (contract for app, server, tests)
 docs/SYNC_API.md — phone ↔ Apps Script request/response contract
