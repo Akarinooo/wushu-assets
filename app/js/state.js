@@ -149,8 +149,12 @@ export async function dispatch(opName, data, { photoBlob } = {}) {
   if (opName === 'photo.remove') {
     const id = op.data.photo_id;
     const pendingAdd = outbox.find((r) => r.op.op === 'photo.add' && r.op.data.photo.photo_id === id);
+    // A queued move of the same photo needs the add to reach the server first: then queue the remove too.
+    const pendingMove = outbox.some((r) => r.op.op === 'photo.move' && r.op.data.photo_id === id);
     if (!pendingAdd) {
       await dropPhotoLocal(id);
+    } else if (pendingMove) {
+      // keep the add and the move; the remove follows them and the blob goes once it syncs.
     } else if (!syncing) {
       // The photo never reached the server: drop its add op and its blob instead of sending both.
       await db.del('outbox', pendingAdd.seq);

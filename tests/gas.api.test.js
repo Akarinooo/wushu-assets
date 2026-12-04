@@ -292,6 +292,80 @@ test('photo.remove still succeeds when the Drive file is already gone', () => {
   assert.equal(r.snapshot.photos.length, 0);
 });
 
+test('photo.move changes only the Photos tag; Drive, StockScans and Items stay byte-identical', () => {
+  const env = ready();
+  sync(env, baseOps().slice(0, 2));
+  sync(env, [
+    op('item.create', { item: { tag: '18-051', type_id: 'sword' } }),
+    op('stock.start', { check: { check_id: 'c1', started_at: '2026-11-28T02:00:00Z', by: 'tester' } }),
+    op('stock.mark', { check_id: 'c1', tag: `${P}-18-050`, kind: 'listed', note: '' }),
+    op('stock.mark', { check_id: 'c1', tag: `${P}-18-051`, kind: 'listed', note: '' }),
+    op('stock.finish', { check_id: 'c1', finished_at: '2026-11-28T03:00:00Z' })
+  ]).results.forEach((x) => assert.equal(x.ok, true, x.reason));
+  const jpeg = Buffer.from([1, 2, 3]).toString('base64');
+  const add = sync(env, [op('photo.add', { photo: { photo_id: 'p1', tag: `${P}-18-050`, kind: 'condition', caption: 'front' }, jpeg_base64: jpeg })]);
+  assert.equal(add.results[0].ok, true, add.results[0].reason);
+  const fileId = env.drive.files[0].id;
+  const before = plain(env.g.readSnapshot());
+  const rowsBefore = { scans: env.ss.getSheetByName('StockScans').rows(), items: env.ss.getSheetByName('Items').rows() };
+  assert.equal(before.stockScans.length, 2);
+
+  const mv = op('photo.move', { photo_id: 'p1', to_tag: `${P}-18-051`, at: '2026-11-28T04:00:00Z' });
+  const r = sync(env, [mv]);
+  assert.equal(r.results[0].ok, true, r.results[0].reason);
+  const photos = rowsAsObjects(env.ss.getSheetByName('Photos'));
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].tag, `${P}-18-051`);
+  assert.equal(photos[0].drive_file_id, fileId);
+
+  const after = plain(env.g.readSnapshot());
+  assert.deepEqual(after.photos, [Object.assign({}, before.photos[0], { tag: `${P}-18-051` })]);
+  for (const t of Object.keys(before)) {
+    if (t !== 'photos') assert.deepEqual(after[t], before[t], t + ' unchanged');
+  }
+  assert.deepEqual(env.ss.getSheetByName('StockScans').rows(), rowsBefore.scans);
+  assert.deepEqual(env.ss.getSheetByName('Items').rows(), rowsBefore.items);
+  assert.equal(env.drive.files.length, 1, 'no new Drive file');
+  assert.ok(!env.drive.files[0].trashed, 'Drive file stays');
+
+  const again = sync(env, [mv]);
+  assert.equal(again.results[0].duplicate, true);
+  assert.equal(again.results[0].ok, true);
+  assert.deepEqual(plain(env.g.readSnapshot()), after);
+});
+
+test('stock.correct on a finished check moves the tick; StockChecks and Items stay; resend is a duplicate', () => {
+  const env = ready();
+  sync(env, baseOps().slice(0, 2));
+  sync(env, [
+    op('item.create', { item: { tag: '18-051', type_id: 'sword' } }),
+    op('stock.start', { check: { check_id: 'c1', started_at: '2026-12-01T01:00:00Z', by: 'tester' } }),
+    op('stock.mark', { check_id: 'c1', tag: `${P}-18-050`, kind: 'listed', note: '' }),
+    op('stock.finish', { check_id: 'c1', finished_at: '2026-12-01T03:00:00Z' })
+  ]).results.forEach((x) => assert.equal(x.ok, true, x.reason));
+  const before = plain(env.g.readSnapshot());
+  const rowsBefore = { checks: env.ss.getSheetByName('StockChecks').rows(), items: env.ss.getSheetByName('Items').rows() };
+
+  const fix = op('stock.correct', { check_id: 'c1', from_tag: `${P}-18-050`, to_tag: `${P}-18-051`, at: '2026-12-02T03:00:00Z', reason: 'wrong type' });
+  const r = sync(env, [fix]);
+  assert.equal(r.results[0].ok, true, r.results[0].reason);
+  const scans = rowsAsObjects(env.ss.getSheetByName('StockScans'));
+  assert.equal(scans.length, 1);
+  assert.equal(scans[0].tag, `${P}-18-051`);
+  assert.equal(scans[0].note, 'Corrected 02 Dec 2026: was 18-050 (wrong type)');
+  assert.equal(scans[0].at, before.stockScans[0].at);
+  assert.deepEqual(env.ss.getSheetByName('StockChecks').rows(), rowsBefore.checks);
+  assert.deepEqual(env.ss.getSheetByName('Items').rows(), rowsBefore.items);
+  const after = plain(env.g.readSnapshot());
+  for (const t of Object.keys(before)) {
+    if (t !== 'stockScans') assert.deepEqual(after[t], before[t], t + ' unchanged');
+  }
+
+  const again = sync(env, [fix]);
+  assert.equal(again.results[0].duplicate, true);
+  assert.deepEqual(plain(env.g.readSnapshot()), after);
+});
+
 test('a rejected photo.add saves no Drive file', () => {
   const env = ready();
   sync(env, baseOps().slice(0, 2));

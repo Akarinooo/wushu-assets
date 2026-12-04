@@ -136,6 +136,15 @@ var Domain = (function () {
       .toISOString().slice(0, 10);
   }
 
+  var MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // "01 Dec 2026" (Singapore date); '' if unparseable.
+  function formatDayMonYear(value) {
+    var d = sgDate(value);
+    if (d === '') return '';
+    return d.slice(8, 10) + ' ' + MONTH_NAMES[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4);
+  }
+
   function formatDMY(value) {
     var d = sgDate(value);
     if (d === '') return '';
@@ -716,6 +725,17 @@ var Domain = (function () {
       return ok();
     },
 
+    // Move one tick to another item (counted as the wrong type). Allowed on a finished check too.
+    'stock.correct': function (snap, d) {
+      if (!findBy(table(snap, 'stockChecks'), 'check_id', d.check_id)) return bad('No stock check with that id.');
+      if (sameTag(d.from_tag, d.to_tag)) return bad('Pick a different item.');
+      if (str(d.from_tag) === '' || !isTicked(snap, d.check_id, d.from_tag)) return bad('That item is not ticked in this check.');
+      var target = findItem(snap, d.to_tag);
+      if (!target || target.location === 'disposed') return bad('No item with that number.');
+      if (isTicked(snap, d.check_id, target.tag)) return bad(shortTag(target.tag) + ' is already ticked in this check.');
+      return ok();
+    },
+
     'disposal.update': function (snap, d) {
       var item = findItem(snap, d.tag);
       if (!item) return bad('No item with that number.');
@@ -755,6 +775,22 @@ var Domain = (function () {
 
     'photo.remove': function (snap, d) {
       if (!findBy(table(snap, 'photos'), 'photo_id', d.photo_id)) return bad('No photo with that id.');
+      return ok();
+    },
+
+    'photo.move': function (snap, d) {
+      var p = findBy(table(snap, 'photos'), 'photo_id', d.photo_id);
+      if (!p) return bad('No photo with that id.');
+      var to = str(d.to_tag);
+      if (to === '') {
+        // Back to a loose photo: it needs a caption saying what it shows, as for photo.add.
+        if (str(p.caption).trim() === '') return bad('Say what the photo shows.');
+      } else {
+        var target = findItem(snap, to);
+        if (!target || target.location === 'disposed') return bad('No item with that number.');
+        to = str(target.tag);
+      }
+      if (to.toUpperCase() === str(p.tag).toUpperCase()) return bad('The photo is already on that item.');
       return ok();
     },
 
@@ -946,6 +982,25 @@ var Domain = (function () {
       });
     },
 
+    // Only that one scan row changes: its tag, plus a line in its note. at, by and the check stay.
+    'stock.correct': function (snap, d, op) {
+      var to = findItem(snap, d.to_tag).tag;
+      var reason = str(d.reason).trim() || 'wrong type';
+      var line = 'Corrected ' + formatDayMonYear(str(d.at) || str(op.at)) + ': was ' + shortTag(d.from_tag) + ' (' + reason + ')';
+      var done = false;
+      return withTables(snap, {
+        stockScans: replaceWhere(table(snap, 'stockScans'),
+          function (s) {
+            if (done || str(s.check_id) !== str(d.check_id) || s.kind !== 'listed' || !sameTag(s.tag, d.from_tag)) return false;
+            done = true;
+            return true;
+          },
+          function (s) {
+            return Object.assign({}, s, { tag: to, note: str(s.note) === '' ? line : str(s.note) + '; ' + line });
+          })
+      });
+    },
+
     'disposal.update': function (snap, d, op) {
       var item = findItem(snap, d.tag);
       var tag = item.tag;
@@ -982,6 +1037,16 @@ var Domain = (function () {
     'photo.remove': function (snap, d) {
       return withTables(snap, {
         photos: table(snap, 'photos').filter(function (p) { return str(p.photo_id) !== str(d.photo_id); })
+      });
+    },
+
+    // Only the photo's tag changes; the Drive file, the other photo fields and every other table stay.
+    'photo.move': function (snap, d) {
+      var to = str(d.to_tag) === '' ? '' : findItem(snap, d.to_tag).tag;
+      return withTables(snap, {
+        photos: replaceWhere(table(snap, 'photos'),
+          function (p) { return str(p.photo_id) === str(d.photo_id); },
+          function (p) { return Object.assign({}, p, { tag: to }); })
       });
     },
 

@@ -298,6 +298,120 @@ test('photo.remove works on a loose evidence photo', () => {
   assert.equal(out.photos.length, 0);
 });
 
+test('photo.move: item to item changes only the tag', () => {
+  let s = frozen();
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p1', tag: T('18-002'), kind: 'damage', caption: 'crack', drive_file_id: 'f1', by: 'ann' } }), NOW));
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p2', tag: T('18-002'), kind: 'condition' } }), NOW));
+  const before = plain(s);
+  const out = D.applyOp(s, op('photo.move', { photo_id: 'p1', to_tag: T('18-001'), at: NOW }), NOW);
+  assert.deepEqual(plain(out.photos[0]), Object.assign({}, before.photos[0], { tag: T('18-001') }));
+  assert.equal(out.photos[1], s.photos[1], 'other photo rows keep identity');
+  assert.deepEqual(plain(s), before, 'input not mutated');
+  for (const name of Object.keys(s)) {
+    if (name !== 'photos') assert.equal(out[name], s[name], name + ' keeps identity');
+  }
+  // Lower-case target is stored as the item's own tag.
+  const low = D.applyOp(s, op('photo.move', { photo_id: 'p1', to_tag: T('18-001').toLowerCase(), at: NOW }), NOW);
+  assert.equal(low.photos[0].tag, T('18-001'));
+});
+
+test('photo.move: rejections', () => {
+  let s = frozen();
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p1', tag: T('18-002'), kind: 'damage' } }), NOW));
+  rejects(s, op('photo.move', { photo_id: 'nope', to_tag: T('18-001'), at: NOW }), /No photo with that id/);
+  rejects(s, op('photo.move', { photo_id: 'p1', to_tag: T('18-999'), at: NOW }), /No item with that number/);
+  rejects(s, op('photo.move', { photo_id: 'p1', to_tag: T('18-002'), at: NOW }), /already on that item/);
+  rejects(s, op('photo.move', { photo_id: 'p1', to_tag: T('18-002').toLowerCase(), at: NOW }), /already on that item/);
+  const disposed = deepFreeze(Object.assign({}, s, {
+    items: s.items.map((i) => (i.tag === T('18-001') ? Object.assign({}, i, { location: 'disposed' }) : i))
+  }));
+  rejects(disposed, op('photo.move', { photo_id: 'p1', to_tag: T('18-001'), at: NOW }), /No item with that number/);
+});
+
+test('photo.move: loose to item, item to loose', () => {
+  let s = frozen();
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p1', tag: '', kind: 'evidence', caption: 'Carpet' } }), NOW));
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p2', tag: T('18-002'), kind: 'condition' } }), NOW));
+  s = deepFreeze(D.applyOp(s, op('photo.add', { photo: { photo_id: 'p3', tag: T('18-002'), kind: 'evidence', caption: 'Blue carpet' } }), NOW));
+  rejects(s, op('photo.move', { photo_id: 'p1', to_tag: '', at: NOW }), /already on that item/);
+
+  const onItem = D.applyOp(s, op('photo.move', { photo_id: 'p1', to_tag: T('18-001'), at: NOW }), NOW);
+  assert.equal(onItem.photos[0].tag, T('18-001'));
+  assert.equal(onItem.photos[0].caption, 'Carpet');
+
+  rejects(s, op('photo.move', { photo_id: 'p2', to_tag: '', at: NOW }), /Say what the photo shows/);
+  const loose = D.applyOp(s, op('photo.move', { photo_id: 'p3', to_tag: '', at: NOW }), NOW);
+  assert.deepEqual(plain(loose.photos[2]), Object.assign(plain(s.photos[2]), { tag: '' }));
+  assert.equal(loose.items, s.items);
+  assert.equal(loose.stockScans, s.stockScans);
+});
+
+function finishedCheck(extra = {}) {
+  let s = deepFreeze(Object.assign(sampleSnap(), extra));
+  s = D.applyOp(s, op('stock.start', { check: { check_id: 'c1', started_at: '2026-12-01T01:00:00Z' } }), NOW);
+  s = D.applyOp(s, op('stock.mark', { check_id: 'c1', tag: T('18-001'), kind: 'listed', note: '' }, { at: '2026-12-01T02:00:00Z', by: 'ann' }), NOW);
+  s = D.applyOp(s, op('stock.mark', { check_id: 'c1', tag: T('19-001'), kind: 'listed', note: '' }), NOW);
+  s = D.applyOp(s, op('stock.finish', { check_id: 'c1', finished_at: '2026-12-01T05:00:00Z' }), NOW);
+  return deepFreeze(s);
+}
+
+test('stock.correct moves one tick on a finished check, nothing else', () => {
+  const s = finishedCheck();
+  const before = plain(s);
+  const out = D.applyOp(s, op('stock.correct', { check_id: 'c1', from_tag: T('18-001'), to_tag: T('21-001'), at: '2026-12-02T03:00:00Z', reason: 'wrong type' }), NOW);
+  assert.deepEqual(plain(out.stockScans[0]), Object.assign({}, before.stockScans[0],
+    { tag: T('21-001'), note: 'Corrected 02 Dec 2026: was 18-001 (wrong type)' }));
+  assert.equal(out.stockScans[0].at, '2026-12-01T02:00:00Z');
+  assert.equal(out.stockScans[0].by, 'ann');
+  assert.equal(out.stockScans[1], s.stockScans[1], 'other scan rows keep identity');
+  for (const name of Object.keys(s)) {
+    if (name !== 'stockScans') assert.equal(out[name], s[name], name + ' keeps identity');
+  }
+  assert.equal(out.stockChecks[0].finished_at, '2026-12-01T05:00:00Z');
+  assert.deepEqual(plain(s), before, 'input not mutated');
+
+  const r = D.reconcileStockCheck(out, 'c1');
+  assert.ok(r.found.includes(T('21-001')));
+  assert.ok(!r.found.includes(T('18-001')));
+  assert.ok(r.possiblyMissing.includes(T('18-001')));
+  assert.equal(r.found.length, D.reconcileStockCheck(s, 'c1').found.length);
+
+  // Blank reason reads "wrong type"; an existing note is kept.
+  const noted = D.applyOp(out, op('stock.correct', { check_id: 'c1', from_tag: T('21-001'), to_tag: T('20-001'), at: '2026-12-03T03:00:00Z', reason: '' }), NOW);
+  assert.equal(noted.stockScans[0].note, 'Corrected 02 Dec 2026: was 18-001 (wrong type); Corrected 03 Dec 2026: was 21-001 (wrong type)');
+});
+
+test('stock.correct works on an unfinished check too', () => {
+  let s = deepFreeze(sampleSnap());
+  s = D.applyOp(s, op('stock.start', { check: { check_id: 'c1', started_at: '2026-12-01T01:00:00Z' } }), NOW);
+  s = deepFreeze(D.applyOp(s, op('stock.mark', { check_id: 'c1', tag: T('18-001'), kind: 'listed', note: '' }), NOW));
+  const out = D.applyOp(s, op('stock.correct', { check_id: 'c1', from_tag: T('18-001'), to_tag: T('21-001'), at: NOW, reason: 'wrong type' }), NOW);
+  assert.equal(out.stockScans[0].tag, T('21-001'));
+  assert.equal(out.stockChecks, s.stockChecks);
+});
+
+test('stock.correct: the old item shows on loan if it is lent out', () => {
+  const s = finishedCheck({ loans: [loan('L1', '18-001', 'b1')] });
+  const out = D.applyOp(s, op('stock.correct', { check_id: 'c1', from_tag: T('18-001'), to_tag: T('21-001'), at: NOW, reason: 'wrong type' }), NOW);
+  const r = D.reconcileStockCheck(out, 'c1');
+  assert.ok(r.onLoan.includes(T('18-001')));
+  assert.ok(r.found.includes(T('21-001')));
+});
+
+test('stock.correct: rejections', () => {
+  const s = finishedCheck();
+  const c = (data) => op('stock.correct', Object.assign({ check_id: 'c1', from_tag: T('18-001'), to_tag: T('21-001'), at: NOW, reason: 'wrong type' }, data));
+  rejects(s, c({ check_id: 'nope' }), /No stock check/);
+  rejects(s, c({ from_tag: T('18-002') }), /not ticked/);
+  rejects(s, c({ to_tag: T('19-001') }), /already ticked/);
+  rejects(s, c({ to_tag: T('18-999') }), /No item with that number/);
+  rejects(s, c({ to_tag: T('18-001') }), /different item/);
+  const disposed = deepFreeze(Object.assign({}, s, {
+    items: s.items.map((i) => (i.tag === T('21-001') ? Object.assign({}, i, { location: 'disposed' }) : i))
+  }));
+  rejects(disposed, c({}), /No item with that number/);
+});
+
 test('borrower.purge', () => {
   const s = deepFreeze(snap({
     borrowers: [borrower('b1'), borrower('b2'), borrower('b3', { purged_at: NOW })],
