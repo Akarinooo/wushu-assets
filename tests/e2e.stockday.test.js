@@ -343,6 +343,8 @@ async function stockDay(phone, real) {
     .sort((a, b) => (a.tag < b.tag ? -1 : 1));
   const leave = Math.min(10, Math.max(3, others.length - 70));
   const leaveSet = new Set();
+  // Keep one Southern Broadsword slot unticked, as in the real count-only check (step 13 moves a Dao tick onto it).
+  if (others.some((i) => i.tag === `${P}-18-047`)) leaveSet.add(`${P}-18-047`);
   for (let i = 3; leaveSet.size < leave; i += 7) leaveSet.add(others[i % others.length].tag);
   const toTick = others.filter((i) => !leaveSet.has(i.tag));
   if (real) assert.equal(toTick.length, 70, '70 more items ticked');
