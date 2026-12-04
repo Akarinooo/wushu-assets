@@ -16,7 +16,8 @@ Where the project stands and why, for anyone (or any Claude chat) picking it up.
 - **2026 disposal form:** the only copy found is unsigned, so SSU approval is unconfirmed. Items from that form found in the store are recorded as notes with a photo, not as items, until approval is confirmed.
 - **18-036 (staff)** stays a normal listed item, as in the AFTER file.
 - **Velcro (25-004, 25-005)** has no known price; the $2020 carpet total had leaked into it through a merged cell and was cleared.
-- **Tag numbers are written with paint marker on the item itself** (no stickers or QR codes). The first numbering happened at the 1 Dec 2026 stock check.
+- **Tag numbers are to be written with paint marker on the item itself** (no stickers or QR codes). Not done yet: see the next line.
+- **1 Dec 2026 check was count-only;** numbers were not written on items yet (SSU tagging still to do).
 - **Only one phone runs a stock check** (offline checks on two phones would not merge).
 - **SSU rules are enforced as written** (R1 to R6 in SPEC.md): disposal only after approval and photos, tag within 7 days, never reuse a number, $1000 form for $1000 and above.
 
@@ -26,8 +27,10 @@ Where the project stands and why, for anyone (or any Claude chat) picking it up.
 - Visual redesign: graphite theme with crimson accent, self-hosted Space Grotesk and JetBrains Mono, W blade logo.
 - End-to-end stock-day test (`tests/e2e.stockday.test.js`): 172 changes including 82 photos synced with no loss or duplicates, including network failures.
 - Live round trip confirmed on the real Sheet (photo added and removed).
+- Move a photo to another item (`photo.move`) and fix a tick counted as the wrong type (`stock.correct`, works on a finished check); neither touches Items, Loans or the check itself.
 
 ## Open
+- Write tag numbers on items (marker) to meet SSU tagging.
 - Review the 1 Dec stock check results: mark real missing items, give NEW items real numbers within 7 days, check photos against numbers.
 - Confirm with SSU Ops whether the 2026 disposal was approved; if yes, record it in the app's disposal steps.
 - Find purchase records for anything found that is not on the list (2026 AEM items, costumes) so they get numbers in the right purchase year.

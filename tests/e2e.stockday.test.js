@@ -86,6 +86,7 @@ function baselineRows() {
     row_kind: 'listed', type_name, section, unit, tag: `${P}-${t}`, loanability: 'No', price_text: '$70',
     first_inventory: '2018-03-28', storage: 'Store', purpose: 'Training', result: 'found' }, extra))));
   L('Broadsword (Dao)', 'weapons', 'piece', ['18-001', '18-002', '18-003', '18-004', '18-005', '18-006', '18-007', '18-008']);
+  L('Southern Broadsword (Nan Dao)', 'weapons', 'piece', ['18-046', '18-047']);
   L('Sword (Jian)', 'weapons', 'piece', ['18-018', '18-019', '18-020', '18-029', '18-030', '18-031']);
   L('Staff (Gun)', 'weapons', 'piece', ['18-032', '18-033']);
   rows.push(seedRow({ row_kind: 'pending_disposal', type_name: 'Staff (Gun)', section: 'weapons', unit: 'piece',
@@ -214,8 +215,11 @@ class Phone {
     if (opName === 'photo.remove') {
       const id = op.data.photo_id;
       const pendingAdd = this.outbox.find((r) => r.op.op === 'photo.add' && r.op.data.photo.photo_id === id);
+      const pendingMove = this.outbox.some((r) => r.op.op === 'photo.move' && r.op.data.photo_id === id);
       if (!pendingAdd) {
         this.blobs.delete(id);
+      } else if (pendingMove) {
+        // keep the add and the move; the remove is queued after them
       } else if (!this.syncing) {
         this.outbox = this.outbox.filter((r) => r !== pendingAdd);
         this.blobs.delete(id);
@@ -705,6 +709,109 @@ test('stock check day: offline all day, one sync, after-check, export', async (t
   missing.forEach((tag) => assert.match(remarkOf(tag), /\d+ missing/, 'missing remark for ' + tag));
   assert.match(remarkOf(x.damaged.tag), /\d+ damaged/);
   assert.ok(remarkOf(x.parts).includes(D.shortTag(x.parts) + ': belt'));
+
+  // Photos on the wrong item, moved after the check: item to item, loose to item, item to loose.
+  // Nothing about the check, the items or the export may change; only those 3 Photos tags.
+  const s3 = snapOf(env);
+  const recon3 = plain(env.g.Domain.reconcileStockCheck(s3, x.checkId));
+  const liveItem = (tag) => s3.items.some((i) => i.tag === tag && i.location !== 'disposed');
+  const onItem = s3.photos.filter((p) => p.tag !== '' && liveItem(p.tag));
+  const m1 = onItem[0];
+  const m1To = s3.items.find((i) => i.location !== 'disposed' && i.tag !== m1.tag).tag;
+  const m2 = s3.photos.find((p) => p.tag === '');
+  const m2To = s3.items.find((i) => i.location !== 'disposed').tag;
+  const m3 = onItem.find((p) => p !== m1 && String(p.caption).trim() !== '');
+  assert.ok(m1 && m2 && m3, 'photos to move exist');
+  ui(phone, 'photo.move', { photo_id: m1.photo_id, to_tag: m1To, at: nowIso() });
+  ui(phone, 'photo.move', { photo_id: m2.photo_id, to_tag: m2To, at: nowIso() });
+  ui(phone, 'photo.move', { photo_id: m3.photo_id, to_tag: '', at: nowIso() });
+  assert.equal(phone.outbox.length, 3);
+  await phone.syncUntilEmpty();
+  assert.deepEqual(phone.problems, []);
+  const s4 = snapOf(env);
+  for (const t2 of ['types', 'items', 'loans', 'borrowers', 'stockChecks', 'stockScans', 'disposals']) {
+    assert.deepEqual(s4[t2], s3[t2], t2 + ' unchanged by photo moves');
+  }
+  assert.deepEqual(plain(env.g.Domain.reconcileStockCheck(s4, x.checkId)), recon3, 'reconcile unchanged');
+  const moved = new Map([[m1.photo_id, m1To], [m2.photo_id, m2To], [m3.photo_id, '']]);
+  assert.deepEqual(s4.photos.map((p) => p.photo_id), s3.photos.map((p) => p.photo_id), 'same photos, same order');
+  s4.photos.forEach((p, i) => {
+    const was = s3.photos[i];
+    if (moved.has(p.photo_id)) assert.deepEqual(p, Object.assign({}, was, { tag: moved.get(p.photo_id) }), 'only tag changed');
+    else assert.deepEqual(p, was, 'other photos unchanged');
+  });
+  [m1, m2, m3].forEach((p) => assert.ok(!env.drive.files.find((f) => f.id === p.drive_file_id).trashed, 'Drive file stays'));
+
+  const ex2 = post(env, { key: env.key, action: 'export', by: USER });
+  assert.equal(ex2.ok, true, ex2.reason);
+  const assets2 = env.created[env.created.length - 1].getSheetByName('Assets');
+  assert.deepEqual(assets2.getRange(1, 1, assets2.getLastRow(), 11).getValues(), values, 'Assets rows unchanged');
+
+  // Count-only check: a Southern Broadsword was counted as a Dao. Move the tick (and its photo) on the
+  // finished check with stock.correct, as stock-result.js "Wrong type?" does.
+  const s5 = snapOf(env);
+  const check5 = s5.stockChecks.find((c) => c.check_id === x.checkId);
+  const recon5 = env.g.Domain.reconcileStockCheck(s5, x.checkId);
+  const typeOfTag = (snapX, tag) => (snapX.items.find((i) => i.tag === tag) || {}).type_id;
+  const daoType = s5.types.find((ty) => ty.name === 'Broadsword (Dao)').type_id;
+  const southType = (s5.types.find((ty) => /southern/i.test(ty.name)) || {}).type_id;
+  assert.ok(southType, 'a Southern Broadsword type');
+  const southSlot = s5.items.filter((i) => i.type_id === southType && i.location !== 'disposed' && !recon5.found.includes(i.tag))
+    .map((i) => i.tag).sort()[0];
+  assert.ok(southSlot, 'an unticked Southern Broadsword slot');
+  const fromDao = recon5.found.filter((tag) => typeOfTag(s5, tag) === daoType && !D.parseTag(tag).isTemp &&
+    s5.photos.some((p) => p.tag === tag)).pop();
+  assert.ok(fromDao, 'a ticked Dao with a photo');
+  const during = (p) => p.kind === 'evidence' && up(p.tag) === up(fromDao) &&
+    String(p.taken_at) >= String(check5.started_at) && String(p.taken_at) <= String(check5.finished_at);
+  const fromPhotos = s5.photos.filter(during).map((p) => p.photo_id);
+  assert.ok(fromPhotos.length >= 1);
+  ui(phone, 'stock.correct', { check_id: x.checkId, from_tag: fromDao, to_tag: southSlot, at: nowIso(), reason: 'wrong type' });
+  fromPhotos.forEach((id) => ui(phone, 'photo.move', { photo_id: id, to_tag: southSlot, at: nowIso() }));
+  await phone.syncUntilEmpty();
+  assert.deepEqual(phone.problems, []);
+  const s6 = snapOf(env);
+  const recon6 = env.g.Domain.reconcileStockCheck(s6, x.checkId);
+  const foundOf = (r, snapX, ty) => r.found.filter((tag) => typeOfTag(snapX, tag) === ty).length;
+  assert.equal(foundOf(recon6, s6, daoType), foundOf(recon5, s5, daoType) - 1, 'one Dao fewer');
+  assert.equal(foundOf(recon6, s6, southType), foundOf(recon5, s5, southType) + 1, 'one Southern Broadsword more');
+  assert.equal(recon6.found.length, recon5.found.length, 'total found unchanged');
+  assert.ok(recon6.found.includes(southSlot) && !recon6.found.includes(fromDao));
+  assert.deepEqual(s6.stockChecks, s5.stockChecks, 'StockChecks row unchanged (still finished)');
+  for (const t2 of ['items', 'loans', 'disposals']) assert.deepEqual(s6[t2], s5[t2], t2 + ' unchanged');
+  const fixed = s6.stockScans.find((sc) => sc.check_id === x.checkId && sc.kind === 'listed' && sc.tag === southSlot);
+  assert.match(fixed.note, new RegExp('was ' + D.shortTag(fromDao) + ' \\(wrong type\\)$'));
+  fromPhotos.forEach((id) => assert.equal(s6.photos.find((p) => p.photo_id === id).tag, southSlot, 'photo follows the tick'));
+
+  const ex3 = post(env, { key: env.key, action: 'export', by: USER });
+  assert.equal(ex3.ok, true, ex3.reason);
+  const assets3 = env.created[env.created.length - 1].getSheetByName('Assets');
+  const tagRows3 = assets3.getRange(1, 1, assets3.getLastRow(), 11).getValues().slice(1).filter((row) => String(row[6]) !== '');
+  const colA = (rowsX, tag) => rowsX.find((row) => row[6] === tag)[0];
+  assert.equal(colA(tagRows, fromDao), true);
+  assert.equal(colA(tagRows, southSlot), false);
+  assert.equal(colA(tagRows3, fromDao), false, 'Dao slot no longer ticked in the export');
+  assert.equal(colA(tagRows3, southSlot), true, 'Southern Broadsword slot ticked in the export');
+  tagRows3.forEach((row) => {
+    if (row[6] !== fromDao && row[6] !== southSlot) assert.equal(row[0], colA(tagRows, row[6]), 'column A for ' + row[6]);
+  });
+
+  // Offline: add a photo, move it, then remove it before syncing. The queued add and move are kept
+  // (no shortcut), so all three reach the server in order with no Sync problems.
+  send.stats.offline = true;
+  const okTags = s6.items.filter((i) => i.location !== 'disposed' && !D.parseTag(i.tag).isTemp).map((i) => i.tag);
+  const tmp2 = savePhoto(phone, okTags[0], 'condition', '', SMALL());
+  ui(phone, 'photo.move', { photo_id: tmp2, to_tag: okTags[1], at: nowIso() });
+  const rm2 = ui(phone, 'photo.remove', { photo_id: tmp2, at: nowIso() });
+  assert.notEqual(rm2.shortcut, true, 'no shortcut while a move is queued');
+  assert.deepEqual(phone.outbox.map((r) => r.op.op), ['photo.add', 'photo.move', 'photo.remove']);
+  send.stats.offline = false;
+  await phone.syncUntilEmpty();
+  assert.deepEqual(phone.problems, []);
+  const s7 = snapOf(env);
+  assert.equal(s7.photos.some((p) => p.photo_id === tmp2), false);
+  const tmpFile = photoFiles(env).find((f) => f.name === tmp2 + '.jpg');
+  assert.ok(tmpFile && tmpFile.trashed, 'Drive file in the bin');
 });
 
 test('two quick syncs overlapping (auto + "Sync now") and two senders: nothing applied twice', async () => {

@@ -88,6 +88,8 @@ Photos are shrunk on the phone and sent when there is signal. They show under "P
 
 To remove a photo, tap it under "Photos" (or the small photo in the stock check results), then tap "Remove photo" and "Remove". "Keep" cancels. The photo is moved to the bin in the club's Google Drive, where it can be restored for 30 days. This works without signal and is sent later.
 
+To move a photo that is on the wrong item, tap it, then tap "Move to another item". Type the right number or name and tap the item. Check "From ... to ..." and tap "Move" ("Cancel" keeps it where it is). Ticks and counts don't change, and the photo file stays where it is in Google Drive. A loose photo in the stock check results (something with no number) can be moved onto an item the same way.
+
 ## Stock check
 
 Use this to count what is really in the store.
@@ -124,6 +126,16 @@ After finishing you see:
 - **Found but not on the list:** tap "Add as new item" to add each one. See "New purchase" below.
 
 **Nothing changes by itself.** You choose what to do with each row. Open the last check again from the stock check screen ("Last check: ... see results").
+
+### Fixing a wrong type after a check
+
+If an item was counted as the wrong type (say a Southern Broadsword ticked as Broadsword (Dao) 18-006), fix it in the results, even after "Finish check":
+
+1. Open "Found" and tap "Wrong type?" next to 18-006.
+2. Type the right number or name (e.g. 18-046) and tap the item.
+3. Leave "Also move the count: untick 18-006 Broadsword (Dao), tick 18-046 Southern Broadsword" checked and tap "Move".
+
+The tick and the photos taken of it during the check move to 18-046. 18-006 becomes "Possibly missing". The tick keeps its time and who ticked it, with a note "Corrected ...: was 18-006 (wrong type)". Nothing else in the check changes. The same box appears when you move a photo of a ticked item to an item of another type. If 18-046 is already ticked, only the photos move.
 
 ## Identify by photo
 

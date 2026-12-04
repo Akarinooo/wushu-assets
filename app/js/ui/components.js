@@ -4,6 +4,7 @@ import { h, fill, fmtDate, nowIso, uuid, go, itemHash } from './dom.js';
 import { dispatch, getState } from '../state.js';
 import { compressImage } from '../photos.js';
 import { takePhoto } from './camera.js';
+import { autocomplete } from './pickers.js';
 
 const D = () => globalThis.Domain;
 
@@ -237,13 +238,97 @@ export function photoSheet(tag, defaultKind = 'condition', { onDone, onClose } =
   }, { onClose });
 }
 
-// Sheet with one photo shown large and a "Remove photo" button (asks first, works offline).
+// "18-003 Broadsword (Dao)"
+function itemLabel(snap, tag) {
+  const item = findItem(snap, tag);
+  return D().shortTag(tag) + (item ? ' ' + typeName(snap, item.type_id) : '');
+}
+
+function isTickedIn(snap, checkId, tag) {
+  return ((snap && snap.stockScans) || []).some((s) => s.check_id === checkId && s.kind === 'listed' &&
+    String(s.tag).toUpperCase() === String(tag).toUpperCase());
+}
+
+// The stock check started last, or null.
+function latestCheck(snap) {
+  const checks = ((snap && snap.stockChecks) || []).slice()
+    .sort((a, b) => (a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0));
+  return checks.length ? checks[checks.length - 1] : null;
+}
+
+// Move photos (and, if the item was counted as the wrong type, its tick) to another item.
+// fromTag: the item they are on now ('' for a loose photo). photos: rows to move. checkId: the check
+// whose tick may move (null = the latest check). onDone() after the move is queued.
+export function moveToItem({ fromTag, photos, checkId, title, onDone }) {
+  openSheet('Move to another item', (close) => {
+    const ac = autocomplete({
+      placeholder: 'Number or name', label: 'Find the right item by number or name',
+      filter: (r) => r.status.location !== 'disposed' && String(r.item.tag).toUpperCase() !== String(fromTag || '').toUpperCase(),
+      onPick: (item) => { close(); confirmMove({ fromTag, photos, checkId, title, onDone }, item.tag); return false; }
+    });
+    setTimeout(() => ac.focus(), 0);
+    return [ac];
+  });
+}
+
+function confirmMove({ fromTag, photos, checkId, title, onDone }, toTag) {
+  const snap = getState().snapshot;
+  const check = checkId ? ((snap.stockChecks || []).find((c) => c.check_id === checkId) || null) : latestCheck(snap);
+  const from = fromTag ? findItem(snap, fromTag) : null;
+  const to = findItem(snap, toTag);
+  const countable = !!(check && from && to && from.type_id !== to.type_id && isTickedIn(snap, check.check_id, fromTag));
+  const targetTicked = countable && isTickedIn(snap, check.check_id, toTag);
+  const canMoveCount = countable && !targetTicked;
+  openSheet(title || 'Move this photo?', (close) => {
+    const err = errorLine();
+    const box = h('input', { type: 'checkbox', class: 'tick', checked: true });
+    const body = (fromTag ? 'From ' + itemLabel(snap, fromTag) + ' to ' : 'To ') + itemLabel(snap, toTag) + '.' +
+      (canMoveCount ? '' : " Ticks and counts don't change.");
+    const nothing = !canMoveCount && !photos.length;
+    const move = h('button', {
+      type: 'button', class: 'btn-primary', disabled: nothing,
+      onclick: async () => {
+        move.disabled = true;
+        const withCount = canMoveCount && box.checked;
+        const ops = [];
+        if (withCount) ops.push(['stock.correct', { check_id: check.check_id, from_tag: from.tag, to_tag: to.tag, reason: 'wrong type' }]);
+        photos.forEach((p) => ops.push(['photo.move', { photo_id: p.photo_id, to_tag: to.tag }]));
+        for (let i = 0; i < ops.length - 1; i++) {
+          if (!(await runOp(ops[i][0], Object.assign({ at: nowIso() }, ops[i][1]), err))) { move.disabled = false; return; }
+        }
+        // Close the sheets before the last change, so the screen behind redraws with it (also offline).
+        close();
+        if (onDone) onDone();
+        const last = ops[ops.length - 1];
+        if (!(await runOp(last[0], Object.assign({ at: nowIso() }, last[1])))) return;
+        toast((photos.length ? (photos.length === 1 ? 'Photo' : 'Photos') + (withCount ? ' and count' : '') : 'Count') +
+          ' moved to ' + D().shortTag(to.tag));
+      }
+    }, 'Move');
+    return [
+      h('p', null, body),
+      canMoveCount ? h('div', { class: 'stack' },
+        h('label', { class: 'tick-row' }, box, h('span', null,
+          'Also move the count: untick ' + itemLabel(snap, from.tag) + ', tick ' + itemLabel(snap, to.tag))),
+        h('p', { class: 'hint' }, 'Use this if the item was counted as the wrong type. Nothing else in the check changes.')) : null,
+      targetTicked ? h('p', { class: 'hint' }, D().shortTag(to.tag) + ' is already counted, so only the photo moves.') : null,
+      err,
+      h('div', { class: 'stack' }, move, h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel'))
+    ];
+  });
+}
+
+// Sheet with one photo shown large, "Move to another item" and "Remove photo" (asks first, works offline).
 export function photoViewSheet(photo, url, alt) {
   const kind = String(photo.kind || '');
   openSheet(kind.charAt(0).toUpperCase() + kind.slice(1) + ' photo', (close) => [
     h('img', { src: url, alt, class: 'photo-full' }),
     photo.caption ? h('p', null, photo.caption) : null,
     h('p', { class: 'hint' }, 'Taken ' + fmtDate(photo.taken_at) + (photo.by ? ' by ' + photo.by : '')),
+    h('button', {
+      type: 'button', class: 'btn',
+      onclick: () => moveToItem({ fromTag: photo.tag || '', photos: [photo], onDone: close })
+    }, 'Move to another item'),
     h('button', {
       type: 'button', class: 'btn btn-danger',
       onclick: async () => {

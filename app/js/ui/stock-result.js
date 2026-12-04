@@ -1,7 +1,7 @@
 // Stock check results. Nothing changes until the user picks an action per row.
 
 import { h, fill, go, fmtDate, nowIso, itemHash } from './dom.js';
-import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, photoViewSheet, sortedTypes, borrowerName } from './components.js';
+import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, photoViewSheet, moveToItem, sortedTypes, borrowerName } from './components.js';
 import { itemThumb } from './pickers.js';
 import { getState, getPhotoUrl } from '../state.js';
 
@@ -57,6 +57,19 @@ export function render(view, p) {
     return h('div', { class: 'result-row' }, itemRow(snap, item, D().itemStatus(snap, item, now), extra, null, itemThumb(snap, item)), action);
   };
 
+  // Photos of that item taken during this check (they move with its tick).
+  const checkPhotos = (tag) => (snap.photos || []).filter((ph) => ph.kind === 'evidence' &&
+    String(ph.tag).toUpperCase() === String(tag).toUpperCase() &&
+    String(ph.taken_at) >= String(check.started_at) && (!check.finished_at || String(ph.taken_at) <= String(check.finished_at)));
+  // No thumbnails here: a check can find 80+ items and each thumbnail may be a download.
+  const foundRows = r.found.map((tag) => {
+    const item = findItem(snap, tag);
+    return h('div', { class: 'result-row' }, itemRow(snap, item, D().itemStatus(snap, item, now)), h('button', {
+      type: 'button', class: 'btn small',
+      onclick: () => moveToItem({ fromTag: tag, photos: checkPhotos(tag), checkId: check.check_id, title: 'Move this count?' })
+    }, 'Wrong type?'));
+  });
+
   const missingRows = r.possiblyMissing.map((tag) => {
     const item = findItem(snap, tag);
     const already = item && item.location === 'missing';
@@ -99,7 +112,7 @@ export function render(view, p) {
     err,
     h('details', { class: 'card type-section' },
       h('summary', null, h('span', null, 'Found'), h('span', { class: 'count ok-text' }, String(r.found.length))),
-      r.found.length ? h('div', { class: 'tag-grid' }, r.found.map((t) => h('span', { class: 'tag-chip mono', 'aria-pressed': 'true' }, D().shortTag(t)))) : empty('Nothing ticked')),
+      r.found.length ? h('div', { class: 'stack' }, foundRows) : empty('Nothing ticked')),
     section('On loan', r.onLoan.length, r.onLoan.length ? r.onLoan.map((t) => {
       const loan = D().openLoan(snap, t);
       return row(t, loan ? borrowerName(snap, loan.borrower_id) + ' · due ' + fmtDate(loan.due_date) : null);

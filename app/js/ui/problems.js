@@ -35,6 +35,8 @@ export function opLabel(op, snap) {
     case 'stock.finish': return 'Finish stock check';
     case 'disposal.update': return (d.step === 'disposed' ? 'Mark disposed ' : 'Disposal step for ') + t(d.tag);
     case 'photo.add': return 'Photo of ' + t(d.photo && d.photo.tag);
+    case 'photo.move': return d.to_tag ? 'Move photo to ' + t(d.to_tag) : 'Move photo off its item';
+    case 'stock.correct': return 'Move count from ' + t(d.from_tag) + ' to ' + t(d.to_tag);
     default: return 'Change';
   }
 }

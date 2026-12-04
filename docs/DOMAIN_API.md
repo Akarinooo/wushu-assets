@@ -46,9 +46,11 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 | `loan.out` | `{loan}` | item exists, not disposed; already on loan → ok with warning |
 | `loan.return` | `{loan_id, returned_at, return_condition, notes}` | loan open; sets borrower.last_return_at; `damaged` sets item condition |
 | `stock.start` / `stock.mark` / `stock.finish` | `{check}` / `{check_id, tag, kind, note, unmark}` / `{check_id, finished_at}` | kind `listed`/`unlisted`/`unmarked`; marking a finished check is rejected |
+| `stock.correct` | `{check_id, from_tag, to_tag, at, reason}` | for an item counted as the wrong type; allowed on a finished check. Check must exist; `from_tag` has a `listed` scan in it; `to_tag` is a different, non-disposed item not already ticked in it. Changes only that scan row: `tag` becomes `to_tag`, and its `note` gets "Corrected 02 Dec 2026: was 18-006 (wrong type)" appended (reason '' reads "wrong type"). `at`, `by`, the StockChecks row and every other table stay |
 | `disposal.update` | `{tag, step, at, reason?, approval_ref?}` | steps in order; `approved` needs approval_ref; step `disposed` needs `canMarkDisposed`, then item location = disposed, `disposed_at` set. Starting a disposal sets item condition `for_disposal` |
 | `photo.add` | `{photo}` | metadata only here; server adds `drive_file_id`. `tag` must be an item, except a loose `evidence` photo: `tag` '' with a non-empty caption (something found with no number) |
 | `photo.remove` | `{photo_id, at}` | photo must exist; deletes its row. The server also moves the Drive file to the bin (see SYNC_API) |
+| `photo.move` | `{photo_id, to_tag, at}` | photo must exist; `to_tag` is a non-disposed item, or '' (loose photo, only if the photo has a non-empty caption); not the tag it already has. Changes only that photo row's `tag` (stored as the item's own tag); the Drive file and every other table stay as they are |
 | `borrower.purge` | `{borrower_id, at}` | server only; no open loans; blanks name and contact, sets purged_at |
 
 ## Export and jobs
