@@ -4,7 +4,7 @@ import { h, fill, fmtDate, nowIso, uuid, go, itemHash } from './dom.js';
 import { dispatch, getState } from '../state.js';
 import { compressImage } from '../photos.js';
 import { takePhoto } from './camera.js';
-import { autocomplete } from './pickers.js';
+import { autocomplete, typePicker, itemThumb, initials } from './pickers.js';
 
 const D = () => globalThis.Domain;
 
@@ -259,15 +259,46 @@ function latestCheck(snap) {
 // Move photos (and, if the item was counted as the wrong type, its tick) to another item.
 // fromTag: the item they are on now ('' for a loose photo). photos: rows to move. checkId: the check
 // whose tick may move (null = the latest check). onDone() after the move is queued.
+// Find the item by number or name, or pick a section and then the item (every type, every item).
 export function moveToItem({ fromTag, photos, checkId, title, onDone }) {
+  const from = String(fromTag || '').toUpperCase();
   openSheet('Move to another item', (close) => {
+    const choose = (item) => { close(); confirmMove({ fromTag, photos, checkId, title, onDone }, item.tag); };
     const ac = autocomplete({
-      placeholder: 'Number or name', label: 'Find the right item by number or name',
-      filter: (r) => r.status.location !== 'disposed' && String(r.item.tag).toUpperCase() !== String(fromTag || '').toUpperCase(),
-      onPick: (item) => { close(); confirmMove({ fromTag, photos, checkId, title, onDone }, item.tag); return false; }
+      placeholder: 'Number or name', label: 'Find the right item by number or name', limit: 30,
+      filter: (r) => r.status.location !== 'disposed' && String(r.item.tag).toUpperCase() !== from,
+      onPick: (item) => { choose(item); return false; }
     });
+    const browse = h('div', { class: 'stack' });
+    const snap0 = getState().snapshot;
+    const check = checkId ? ((snap0.stockChecks || []).find((c) => c.check_id === checkId) || null) : latestCheck(snap0);
+    function showTypes() {
+      fill(browse,
+        h('h3', { class: 'label' }, 'Or pick a section'),
+        typePicker({ snapshot: () => getState().snapshot, onPick: showItems }));
+    }
+    function showItems(type) {
+      const snap = getState().snapshot;
+      const items = (snap.items || []).filter((i) => String(i.type_id) === String(type.type_id) &&
+        i.location !== 'disposed' && String(i.tag).toUpperCase() !== from)
+        .sort((a, b) => D().compareTags(a.tag, b.tag));
+      const photoCount = (tag) => (snap.photos || []).filter((p) => String(p.tag).toUpperCase() === String(tag).toUpperCase()).length;
+      fill(browse,
+        h('button', { type: 'button', class: 'btn small', onclick: showTypes }, 'Back to sections'),
+        h('h3', { class: 'label' }, type.name),
+        items.length ? h('div', { class: 'stack' }, items.map((item) => {
+          const n = photoCount(item.tag);
+          return h('button', { type: 'button', class: 'item-row', onclick: () => choose(item) },
+            itemThumb(snap, item),
+            h('span', { class: 'item-tag mono' }, D().shortTag(item.tag)),
+            h('span', { class: 'item-main' },
+              check ? h('span', { class: 'chips' }, isTickedIn(snap, check.check_id, item.tag) ? chip('Counted', 'ok') : chip('Not counted', 'plain')) : null,
+              h('span', { class: 'item-extra' }, n === 0 ? 'No photos' : n === 1 ? '1 photo' : n + ' photos')));
+        })) : empty('No other items in this section.'));
+    }
+    showTypes();
     setTimeout(() => ac.focus(), 0);
-    return [ac];
+    return [ac, browse];
   });
 }
 
@@ -341,6 +372,75 @@ export function photoViewSheet(photo, url, alt) {
       }
     }, 'Remove photo')
   ]);
+}
+
+// ---- Removing mistakes (NEW items and empty sections; always asks first) ----
+
+const REMOVE_ITEM_TEXT = "Use this for an item added by mistake or counted twice. It disappears from the app and the check. Listed SSU assets can't be removed here.";
+
+// Remove a NEW item after a confirm. With photos it only explains and offers "Open photos".
+// Resolves true once the removal is saved on this phone.
+export async function removeItem(tag, { openPhotos } = {}) {
+  const snap = getState().snapshot;
+  const item = findItem(snap, tag);
+  if (!item) return false;
+  const short = D().shortTag(item.tag);
+  const n = ((snap && snap.photos) || []).filter((p) => String(p.tag).toUpperCase() === String(item.tag).toUpperCase()).length;
+  if (n) {
+    if (await confirmDialog('Remove ' + short + '?', 'Move or remove its ' + (n === 1 ? 'photo' : n + ' photos') + ' first.',
+      'Open photos', { cancelLabel: 'Keep' })) {
+      if (openPhotos) openPhotos(); else go(itemHash(item.tag));
+    }
+    return false;
+  }
+  if (!(await confirmDialog('Remove ' + short + '?', REMOVE_ITEM_TEXT, 'Remove', { danger: true, cancelLabel: 'Keep' }))) return false;
+  if (!(await runOp('item.remove', { tag: item.tag, at: nowIso(), reason: '' }))) return false;
+  toast(short + ' removed');
+  return true;
+}
+
+// Remove a section with no items after a confirm. Resolves true once saved on this phone.
+export async function removeType(type) {
+  if (!(await confirmDialog('Remove the ' + type.name + ' section?', 'It has no items.', 'Remove', { danger: true, cancelLabel: 'Keep' }))) return false;
+  if (!(await runOp('type.remove', { type_id: type.type_id, at: nowIso() }))) return false;
+  toast(type.name + ' removed');
+  return true;
+}
+
+// Warn banner when Domain.leftovers finds NEW items with no tick and no photo; opens the list.
+// checkId: that check ('' = the check started last). onClose() after the list closes.
+export function leftoversBanner(snap, checkId, onClose) {
+  const n = D().leftovers(snap, checkId || '').length;
+  if (!n) return null;
+  return h('button', { type: 'button', class: 'banner banner-warn', onclick: () => leftoversSheet(checkId, onClose) },
+    n === 1 ? '1 item looks like a leftover' : n + ' items look like leftovers');
+}
+
+export function leftoversSheet(checkId, onClose) {
+  openSheet('Look like leftovers', (close) => {
+    const list = h('div', { class: 'stack' });
+    function paint() {
+      const snap = getState().snapshot;
+      const rows = D().leftovers(snap, checkId || '');
+      if (!rows.length) { fill(list, empty('Nothing left to remove.')); close(); return; }
+      fill(list, rows.map((r) => {
+        const name = typeName(snap, r.type_id);
+        return h('div', { class: 'result-row' },
+          h('div', { class: 'item-row' },
+            h('span', { class: 'thumb-sm', 'aria-hidden': 'true' }, initials(name)),
+            h('span', { class: 'item-tag mono' }, D().shortTag(r.tag)),
+            h('span', { class: 'item-main' },
+              h('span', { class: 'item-type' }, name),
+              h('span', { class: 'item-extra' }, r.reason))),
+          h('button', {
+            type: 'button', class: 'btn small btn-danger',
+            onclick: async () => { if (await removeItem(r.tag)) paint(); }
+          }, 'Remove'));
+      }));
+    }
+    paint();
+    return [list, h('button', { type: 'button', class: 'btn', onclick: close }, 'Keep all')];
+  }, { onClose });
 }
 
 // ---- Icons (simple line drawings, decorative: the button or tab carries the words) ----

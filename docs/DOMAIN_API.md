@@ -14,6 +14,7 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 - `normalizeTag(input, settings)` → `{ok, tag, reason}`. Accepts `18050`, `18-050`, `18 050`, `ssu-wush-18-050`, `SSU-WUSH-18-050`, `18-001-SF`, `NEW-3`. Returns full `SSU-WUSH-18-050`, `SSU-WUSH-18-001-SF`, `NEW-03`. Rejects anything else with a short plain-English reason.
 - `parseTag(tag)` → `{year: '18', number: 50, suffix: '' | 'SF', isTemp: false}` or for NEW: `{isTemp: true, number: 3}`.
 - `shortTag(tag)` → `18-050`, `18-001-SF`, `NEW-03`.
+- `compareTags(a, b)` → sort order: real tags by year, number, suffix; NEW ids after them.
 - `isTagTaken(snapshot, tag)` → true if in items (any location), disposals, or `settings.reserved_tags`.
 - `nextFreeTag(snapshot, yy)` → highest taken number in that year + 1, as full tag (`001` if none).
 - `nextTempId(snapshot)` → next `NEW-NN`.
@@ -28,10 +29,13 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 - `itemStatus(snapshot, item, now)` → `{location: 'store'|'on_loan'|'missing'|'disposed', condition, overdue, pendingDisposal, awaitingTag, tagDueDate, tagOverdue, tagDueSoon}`. `awaitingTag` for `NEW-` items; due = received_date + tag_deadline_days; due soon = within 2 days.
 - `summary(snapshot, now)` → `{inStore, onLoan, overdue, issues, breakdown: {missing, damaged, pendingDisposal, awaitingTag, tagOverdue}}`. Disposed items are excluded everywhere. `issues` = items with any issue (counted once).
 - `listItems(snapshot, filter, now)` → `[{type, rows: [{item, status}]}]` in `types.order`; filter `'store'|'loan'|'issues'|'all'`.
-- `search(snapshot, query, now)` → up to 20 `{item, status}`. Digit groups (spaces and `-` ignored) join into one number that must appear in the short tag in a row (`18-00`, `003`); only if nothing matches that way, digits in order with gaps (`183` → 18-003, 18-013...). Every other word must appear in the type name or the short tag, any order (`gui dao`, `new 3`). Non-disposed first, then by tag.
+- `search(snapshot, query, now, limit)` → up to `limit` (default 20) `{item, status}`. Digit groups (spaces and `-` ignored) join into one number that must appear in the short tag in a row (`18-00`, `003`); only if nothing matches that way, digits in order with gaps (`183` → 18-003, 18-013...). Every other word must appear in the type name or the short tag, any order (`gui dao`, `new 3`). Non-disposed first, then by tag.
 - `untickedOfType(snapshot, checkId, typeId)` → items of that type with a real tag (no `NEW-`), not disposed, not ticked (`listed`) in that check, sorted by tag. Items on loan are included.
 - `nextUnticked(snapshot, checkId, typeId)` → tag of the first of those, or null.
 - `reconcileStockCheck(snapshot, checkId)` → `{found, onLoan, possiblyMissing, unlisted, unmarked}`. Expected = all non-disposed items. Found = marked `listed`. On loan = not marked and on loan. Possibly missing = not marked, not on loan. `unlisted`/`unmarked` = scans of those kinds.
+
+- `leftovers(snapshot, checkId)` → `[{tag, type_id, reason}]` by tag: NEW items (not disposed) with no tick (`listed` scan) in that check and no photo. `checkId` omitted or '' = the check started last, finished or not; no check → `[]`. The `unmarked` "added as new item" row is not a tick (it stays after `stock.correct` moves the tick). Items `item.remove` would reject (open loan, disposal row) are left out. reason = "No tick and no photo. Probably left behind after a correction." Only a suggestion: nothing is removed.
+- `emptyTypes(snapshot)` → types (in list order) with no item at all, any location, disposed included.
 
 ## Ops
 `validateOp(snapshot, op, now)` → `{ok, reason, warning}`; `applyOp(snapshot, op, now)` → new snapshot (throws if invalid). Op = `{op_id, at, by, op, data}`.
@@ -51,6 +55,8 @@ Row fields are exactly the SPEC "Data model" fields. Dates `YYYY-MM-DD`, timesta
 | `photo.add` | `{photo}` | metadata only here; server adds `drive_file_id`. `tag` must be an item, except a loose `evidence` photo: `tag` '' with a non-empty caption (something found with no number) |
 | `photo.remove` | `{photo_id, at}` | photo must exist; deletes its row. The server also moves the Drive file to the bin (see SYNC_API) |
 | `photo.move` | `{photo_id, to_tag, at}` | photo must exist; `to_tag` is a non-disposed item, or '' (loose photo, only if the photo has a non-empty caption); not the tag it already has. Changes only that photo row's `tag` (stored as the item's own tag); the Drive file and every other table stay as they are |
+| `item.remove` | `{tag, at, reason}` | only NEW items ("Only items added during a check (NEW numbers) can be removed. Listed SSU assets go through disposal."); rejected if on loan, if any photo still has the tag ("Move or remove its photos first."), or if a disposal row exists. Drops the Items row and every StockScans row with that tag (any check, any kind); every other table stays (same identity) |
+| `type.remove` | `{type_id, at}` | only if no item of any location (disposed included) has that type ("This section still has items."). Drops the Types row |
 | `borrower.purge` | `{borrower_id, at}` | server only; no open loans; blanks name and contact, sets purged_at |
 
 ## Export and jobs

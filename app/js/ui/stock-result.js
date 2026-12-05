@@ -1,7 +1,7 @@
 // Stock check results. Nothing changes until the user picks an action per row.
 
 import { h, fill, go, fmtDate, nowIso, itemHash } from './dom.js';
-import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, photoViewSheet, moveToItem, sortedTypes, borrowerName } from './components.js';
+import { itemRow, findItem, errorLine, runOp, empty, toast, confirmDialog, photoViewSheet, moveToItem, sortedTypes, borrowerName, leftoversBanner } from './components.js';
 import { itemThumb } from './pickers.js';
 import { getState, getPhotoUrl } from '../state.js';
 
@@ -49,6 +49,7 @@ export function render(view, p) {
   const check = (snap.stockChecks || []).find((c) => c.check_id === p.id);
   if (!check) { fill(view, empty('This stock check is not on this phone.')); return; }
   const r = D().reconcileStockCheck(snap, check.check_id);
+  const hash = location.hash;
   const now = nowIso();
   const err = errorLine();
   const row = (tag, extra, action) => {
@@ -109,6 +110,7 @@ export function render(view, p) {
   fill(view, h('div', { class: 'stack' },
     h('p', { class: 'hint' }, (check.finished_at ? 'Finished ' + fmtDate(check.finished_at) : 'Not finished') + (check.by ? ' · ' + check.by : '')),
     h('p', null, 'Nothing changes until you choose. Missing items stay on the Assets list until a disposal is approved.'),
+    leftoversBanner(snap, check.check_id, () => { if (view.isConnected && location.hash === hash) render(view, p); }),
     err,
     h('details', { class: 'card type-section' },
       h('summary', null, h('span', null, 'Found'), h('span', { class: 'count ok-text' }, String(r.found.length))),

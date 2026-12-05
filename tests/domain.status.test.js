@@ -133,6 +133,8 @@ test('search by digits and by type name, non-disposed first, max 20', () => {
   assert.deepEqual(D.search(s, 'zzz', AFTER_MIDNIGHT).length, 0);
   const many = snap({ types: [type('a')], items: Array.from({ length: 30 }, (_, i) => item('18-' + String(i + 1).padStart(3, '0'), 'a')) });
   assert.equal(D.search(many, '18', AFTER_MIDNIGHT).length, 20);
+  assert.equal(D.search(many, '18', AFTER_MIDNIGHT, 25).length, 25, 'optional limit');
+  assert.equal(D.search(many, '18', AFTER_MIDNIGHT, 0).length, 20, 'bad limit means 20');
 });
 
 test('search: digits in order, words in any order, NEW ids', () => {

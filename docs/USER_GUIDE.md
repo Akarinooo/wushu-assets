@@ -88,7 +88,7 @@ Photos are shrunk on the phone and sent when there is signal. They show under "P
 
 To remove a photo, tap it under "Photos" (or the small photo in the stock check results), then tap "Remove photo" and "Remove". "Keep" cancels. The photo is moved to the bin in the club's Google Drive, where it can be restored for 30 days. This works without signal and is sent later.
 
-To move a photo that is on the wrong item, tap it, then tap "Move to another item". Type the right number or name and tap the item. Check "From ... to ..." and tap "Move" ("Cancel" keeps it where it is). Ticks and counts don't change, and the photo file stays where it is in Google Drive. A loose photo in the stock check results (something with no number) can be moved onto an item the same way.
+To move a photo that is on the wrong item, tap it, then tap "Move to another item". Type the right number or name and tap the item, or tap a section under "Or pick a section" and then the item (every section and every item is there, no typing needed; "Back to sections" goes back). Check "From ... to ..." and tap "Move" ("Cancel" keeps it where it is). Ticks and counts don't change, and the photo file stays where it is in Google Drive. A loose photo in the stock check results (something with no number) can be moved onto an item the same way.
 
 ## Stock check
 
@@ -132,10 +132,18 @@ After finishing you see:
 If an item was counted as the wrong type (say a Southern Broadsword ticked as Broadsword (Dao) 18-006), fix it in the results, even after "Finish check":
 
 1. Open "Found" and tap "Wrong type?" next to 18-006.
-2. Type the right number or name (e.g. 18-046) and tap the item.
+2. Type the right number or name (e.g. 18-046) and tap the item, or tap "Southern Broadsword" under "Or pick a section" and then 18-046.
 3. Leave "Also move the count: untick 18-006 Broadsword (Dao), tick 18-046 Southern Broadsword" checked and tap "Move".
 
 The tick and the photos taken of it during the check move to 18-046. 18-006 becomes "Possibly missing". The tick keeps its time and who ticked it, with a note "Corrected ...: was 18-006 (wrong type)". Nothing else in the check changes. The same box appears when you move a photo of a ticked item to an item of another type. If 18-046 is already ticked, only the photos move.
+
+### Removing mistakes
+
+Nothing is removed unless you tap "Remove" in the box that asks first. "Keep" leaves it as it is.
+
+- **A NEW item added by mistake or counted twice.** Open it and tap "Remove this item" (only NEW items have it), then "Remove" under "Remove NEW-22?". It disappears from the app and from the check. If it still has photos, the app says "Move or remove its 2 photos first" and "Open photos" takes you to them. Listed SSU assets can't be removed here: they go through disposal.
+- **Leftovers after "Wrong type?".** When a NEW item has no tick and no photo any more (both moved to the right item), the stock check and the results show "6 items look like leftovers". Tap it to see each one with "Remove" (asks first), or "Keep all".
+- **An empty section** (for example a duplicate "Nan Dao" of "Southern Broadsword"). Once it has no items, the stock check list shows "Remove empty section" under it. Settings > "Sections" lists every section with its number of items; empty ones have "Remove". The box asks "Remove the Nan Dao section? It has no items."
 
 ## Identify by photo
 

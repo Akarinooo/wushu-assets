@@ -814,6 +814,75 @@ test('stock check day: offline all day, one sync, after-check, export', async (t
   assert.equal(s7.photos.some((p) => p.photo_id === tmp2), false);
   const tmpFile = photoFiles(env).find((f) => f.name === tmp2 + '.jpg');
   assert.ok(tmpFile && tmpFile.trashed, 'Drive file in the bin');
+
+  // The real case: during an unfinished count-only check, two extras were added as NEW items in a
+  // duplicate section "Nan Dao" (extra.js), then "Wrong type?" moved their photos and ticks onto the two
+  // Southern Broadsword slots (components.js confirmMove: stock.correct, then photo.move). The NEW items
+  // are left behind; leftovers() finds them and the user removes them, then the empty section.
+  const s8 = snapOf(env);
+  const recon8 = plain(env.g.Domain.reconcileStockCheck(s8, x.checkId));
+  const c2 = randomUUID();
+  ui(phone, 'stock.start', { check: { check_id: c2, started_at: nowIso(), by: USER } });
+  const maxOrder = Math.max(0, ...phone.snap.types.map((ty) => Number(ty.order) || 0));
+  const nanDao = { type_id: randomUUID(), name: 'Nan Dao', section: 'weapons', unit: 'piece', order: maxOrder + 1 };
+  ui(phone, 'type.upsert', { type: nanDao }); // pickers.js newTypeSheet
+  const slots = s8.items.filter((i) => i.type_id === southType && i.location !== 'disposed').map((i) => i.tag).sort().slice(0, 2);
+  assert.equal(slots.length, 2, 'two Southern Broadsword slots');
+  const extras = [];
+  for (let k = 0; k < 2; k++) {
+    const tag = D.nextTempId(phone.snap);
+    ui(phone, 'item.create', { item: { tag, type_id: nanDao.type_id, location: 'store', condition: 'ok',
+      received_date: today(), notes: '', created_at: nowIso() } });
+    const pid = savePhoto(phone, tag, 'evidence', 'Not on the list ' + fmtDate(nowIso()), SMALL());
+    ui(phone, 'stock.mark', { check_id: c2, tag, kind: 'listed', note: '' });
+    ui(phone, 'stock.mark', { check_id: c2, tag, kind: 'unmarked', note: tag });
+    extras.push({ tag, pid });
+  }
+  extras.forEach((e, k) => {
+    ui(phone, 'stock.correct', { check_id: c2, from_tag: e.tag, to_tag: slots[k], at: nowIso(), reason: 'wrong type' });
+    ui(phone, 'photo.move', { photo_id: e.pid, to_tag: slots[k], at: nowIso() });
+  });
+  await phone.syncUntilEmpty();
+  assert.deepEqual(phone.problems, []);
+  const newTags = extras.map((e) => e.tag);
+  assert.deepEqual(plain(D.leftovers(phone.snap)).map((r) => r.tag), newTags, 'leftovers: exactly the two NEW items');
+
+  const ex5 = post(env, { key: env.key, action: 'export', by: USER });
+  assert.equal(ex5.ok, true, ex5.reason);
+  const assets5 = env.created[env.created.length - 1].getSheetByName('Assets');
+  const values5 = assets5.getRange(1, 1, assets5.getLastRow(), 11).getValues();
+  const s9 = snapOf(env);
+  assert.equal(s9.stockChecks.find((c) => c.check_id === c2).finished_at, '', 'the check is still unfinished');
+  assert.deepEqual(plain(env.g.Domain.leftovers(s9, c2)), newTags.map((tag) => ({ tag, type_id: nanDao.type_id,
+    reason: 'No tick and no photo. Probably left behind after a correction.' })));
+  assert.deepEqual(plain(env.g.Domain.leftovers(s9)).map((r) => r.tag), newTags, 'latest check by default');
+  const found9 = env.g.Domain.reconcileStockCheck(s9, c2).found;
+  assert.deepEqual([...found9].sort(), slots, 'the ticks sit on the Southern Broadsword slots');
+  extras.forEach((e, k) => assert.equal(s9.photos.find((p) => p.photo_id === e.pid).tag, slots[k]));
+
+  newTags.forEach((tag) => ui(phone, 'item.remove', { tag, at: nowIso(), reason: '' }));
+  assert.deepEqual(plain(D.emptyTypes(phone.snap)).map((ty) => ty.type_id), [nanDao.type_id]);
+  ui(phone, 'type.remove', { type_id: nanDao.type_id, at: nowIso() });
+  await phone.syncUntilEmpty();
+  assert.deepEqual(phone.problems, []);
+  const s10 = snapOf(env);
+  const isNew = (r) => newTags.includes(r.tag);
+  assert.deepEqual(s10.items, s9.items.filter((i) => !isNew(i)), 'only the two Items rows are gone');
+  assert.deepEqual(s10.stockScans, s9.stockScans.filter((r) => !isNew(r)), 'only their StockScans rows are gone');
+  assert.equal(s9.stockScans.filter(isNew).length, 2, 'their two unmarked rows');
+  assert.deepEqual(s10.types, s9.types.filter((ty) => ty.type_id !== nanDao.type_id), 'only the Nan Dao Types row is gone');
+  for (const t2 of Object.keys(s9)) {
+    if (!['items', 'stockScans', 'types'].includes(t2)) assert.deepEqual(s10[t2], s9[t2], t2 + ' unchanged by the removals');
+  }
+  assert.deepEqual(s10.photos, s9.photos, 'Photos unchanged');
+  assert.equal(env.g.Domain.reconcileStockCheck(s10, c2).found.length, found9.length, 'found count unchanged');
+  assert.deepEqual(plain(env.g.Domain.reconcileStockCheck(s10, x.checkId)), recon8, 'first check unchanged');
+  assert.deepEqual(plain(D.leftovers(s10)), []);
+  assert.deepEqual(plain(D.emptyTypes(s10)), []);
+  const ex6 = post(env, { key: env.key, action: 'export', by: USER });
+  assert.equal(ex6.ok, true, ex6.reason);
+  const assets6 = env.created[env.created.length - 1].getSheetByName('Assets');
+  assert.deepEqual(assets6.getRange(1, 1, assets6.getLastRow(), 11).getValues(), values5, 'Assets rows unchanged');
 });
 
 test('two quick syncs overlapping (auto + "Sync now") and two senders: nothing applied twice', async () => {

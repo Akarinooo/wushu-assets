@@ -1,9 +1,9 @@
 // One item: status, details, actions, photos and loan history.
 
-import { h, fill, go, replace, fmtDate, nowIso, today, itemHash } from './dom.js';
+import { h, fill, go, replace, fmtDate, nowIso, today, itemHash, nav } from './dom.js';
 import {
   chip, statusChips, findItem, typeOf, borrowerName, openSheet, confirmDialog, toast, errorLine,
-  runOp, field, photoSheet, photoViewSheet, empty
+  runOp, field, photoSheet, photoViewSheet, empty, removeItem
 } from './components.js';
 import { getState, getPhotoUrl } from '../state.js';
 
@@ -295,6 +295,19 @@ export function render(view, p) {
       onclick: () => textSheet('Edit notes', 'Notes', item.notes, '', 'Save notes',
         async (v, e) => runOp('item.update', { tag: item.tag, changes: { notes: v } }, e))
     }, 'Edit notes'));
+    if (st.awaitingTag) {
+      // Only NEW items (added by mistake or counted twice). Asks first; listed SSU assets go through disposal.
+      secondary.push(h('button', {
+        type: 'button', class: 'btn btn-danger',
+        onclick: async () => {
+          const removed = await removeItem(item.tag, {
+            openPhotos: () => { const el = document.getElementById('item-photos'); if (el) el.scrollIntoView({ block: 'start' }); }
+          });
+          // window.history: in this file `history` is the loan history list.
+          if (removed) { if (nav.depth > 0) window.history.back(); else replace('#/'); }
+        }
+      }, 'Remove this item'));
+    }
   }
 
   const conditionChip = st.pendingDisposal ? chip('Pending disposal', 'warn')
@@ -330,7 +343,7 @@ export function render(view, p) {
       drow && drow.disposed_at ? detail('Disposed', fmtDate(drow.disposed_at)) : null,
       detail('Full number', item.tag, 'mono')),
     secondary.length ? h('div', { class: 'stack' }, secondary) : null,
-    h('h2', { class: 'label' }, 'Photos'),
+    h('h2', { class: 'label', id: 'item-photos' }, 'Photos'),
     photoStrip(snap, item),
     h('h2', { class: 'label' }, 'Loan history'),
     history(snap, item)));

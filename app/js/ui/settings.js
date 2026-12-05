@@ -1,7 +1,7 @@
 // Settings: name, data source, sync status, demo reset, version, privacy note.
 
 import { h, fill, fmtDate, fmtTime, go } from './dom.js';
-import { field, errorLine, toast, confirmDialog } from './components.js';
+import { field, errorLine, toast, confirmDialog, sortedTypes, removeType } from './components.js';
 import { getState, subscribe, saveSettings, syncNow, testConnection } from '../state.js';
 import { needsReset } from '../settings.js';
 import { resetDemo } from '../backend-demo.js';
@@ -114,12 +114,26 @@ export function render(view) {
         }
       }, 'Switch to demo data'));
 
+  // --- Sections: every type with its item count (all items, disposed too); empty ones can be removed ---
+  const snap = st.snapshot || {};
+  const counts = new Map();
+  (snap.items || []).forEach((i) => counts.set(String(i.type_id), (counts.get(String(i.type_id)) || 0) + 1));
+  const types = sortedTypes(snap);
+  const sections = h('div', { class: 'card details' }, types.length ? types.map((t) => {
+    const n = counts.get(String(t.type_id)) || 0;
+    return h('div', { class: 'row' },
+      h('span', null, t.name, h('br'), h('span', { class: 'hint' }, n === 0 ? 'No items' : n === 1 ? '1 item' : n + ' items')),
+      n ? null : h('button', { type: 'button', class: 'btn small inline', onclick: async () => { if (await removeType(t)) render(view); } }, 'Remove'));
+  }) : h('p', { class: 'hint' }, 'No sections yet.'));
+
   fill(view, h('div', { class: 'stack' },
     field('Your name', name), saveName, err,
     h('h2', { class: 'label' }, 'Sync'),
     status,
     h('h2', { class: 'label' }, 'Data'),
     dataBlock,
+    h('h2', { class: 'label' }, 'Sections'),
+    sections,
     h('h2', { class: 'label' }, 'Privacy'),
     h('p', { class: 'hint' }, 'Borrowers are stored with a name and one contact only, after they agree to the club’s PDPA notice. Their details are deleted 6 months after their last return. The data lives in the club’s Google Sheet; this phone keeps a copy so the app works without signal.'),
     h('p', { class: 'hint' }, 'App version ' + D().version)));
