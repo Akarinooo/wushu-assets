@@ -89,8 +89,8 @@ let acSeq = 0;
 // "18-00", "003"); words match the type name in any order ("gui dao"). Tap, or Enter, picks.
 // snapshot: object or function returning the current one. filter(row) keeps a row.
 // chips(row) replaces the status chips. extra(query, rows) adds a node above the matches.
-// onPick(item, row); return false to keep the typed text.
-export function autocomplete({ snapshot, placeholder, label, filter, onPick, chips, extra }) {
+// onPick(item, row); return false to keep the typed text. limit: most matches shown (default 8).
+export function autocomplete({ snapshot, placeholder, label, filter, onPick, chips, extra, limit = 8 }) {
   const id = 'ac' + (++acSeq);
   const snapNow = () => (typeof snapshot === 'function' ? snapshot() : snapshot) || getState().snapshot;
   const input = h('input', {
@@ -129,7 +129,7 @@ export function autocomplete({ snapshot, placeholder, label, filter, onPick, chi
       input.removeAttribute('aria-activedescendant');
       return;
     }
-    rows = D().search(snap, q, nowIso()).filter((r) => !filter || filter(r)).slice(0, 8);
+    rows = D().search(snap, q, nowIso(), limit > 8 ? limit + 20 : undefined).filter((r) => !filter || filter(r)).slice(0, limit);
     if (active >= rows.length) active = 0;
     fill(extraEl, extra ? extra(q, rows) : null);
     input.setAttribute('aria-expanded', String(rows.length > 0));

@@ -27,6 +27,7 @@ Where the project stands and why, for anyone (or any Claude chat) picking it up.
 - Visual redesign: graphite theme with crimson accent, self-hosted Space Grotesk and JetBrains Mono, W blade logo.
 - End-to-end stock-day test (`tests/e2e.stockday.test.js`): 172 changes including 82 photos synced with no loss or duplicates, including network failures.
 - Live round trip confirmed on the real Sheet (photo added and removed).
+- Remove mistakes, always after a confirm: a NEW item added by mistake (`item.remove`, NEW items only, no photos, no open loan, no disposal row; drops its scan rows too) and a section with no items (`type.remove`). The stock check and results show NEW items left with no tick and no photo after "Wrong type?" (`Domain.leftovers`); Settings > "Sections" lists sections and removes empty ones. "Move to another item" can now browse every section and item without typing.
 - Move a photo to another item (`photo.move`) and fix a tick counted as the wrong type (`stock.correct`, works on a finished check); neither touches Items, Loans or the check itself.
 
 ## Open

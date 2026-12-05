@@ -3,7 +3,8 @@
 
 import { h, fill, go, replace, fmtDate, fmtTime, nowIso, uuid } from './dom.js';
 import {
-  openSheet, confirmDialog, errorLine, runOp, field, empty, toast, chip, capturePhoto, icon, ICONS
+  openSheet, confirmDialog, errorLine, runOp, field, empty, toast, chip, capturePhoto, icon, ICONS,
+  leftoversBanner, removeType, sortedTypes
 } from './components.js';
 import { autocomplete, typeThumbEl, hasPhoto, SECTIONS } from './pickers.js';
 import { getState } from '../state.js';
@@ -19,7 +20,7 @@ let sectionFilter = 'all';
 let autoOpen = new Set(); // sections opened because the find box matches something in them
 let flashTag = '';
 let viewEl = null;
-let ui = null; // {checkId, ac, bar, count, filters, body, err}
+let ui = null; // {checkId, ac, bar, count, filters, body, err, leftovers}
 
 export function photoOnTick() {
   try { return localStorage.getItem(PHOTO_KEY) !== 'off'; } catch (e) { return true; }
@@ -149,6 +150,7 @@ function renderStart(view) {
   });
   fill(view, h('div', { class: 'stack' },
     h('p', null, 'Tick every item you can see in the store. Nothing changes until you finish and choose what to do.'),
+    leftoversBanner(snap, '', () => { if (viewEl) render(viewEl); }),
     err, start,
     h('button', { type: 'button', class: 'btn', onclick: () => go('#/identify') }, 'Identify by photo'),
     last ? h('a', { class: 'btn', href: '#/stock/result/' + encodeURIComponent(last.check_id) },
@@ -191,8 +193,9 @@ export function render(view) {
   photoBox.addEventListener('change', () => setPhotoOnTick(photoBox.checked));
   const filters = h('div', { class: 'section-filter', role: 'group', 'aria-label': 'Show section' });
   const body = h('div', { class: 'stack' });
+  const leftovers = h('div', { hidden: true });
 
-  ui = { checkId: check.check_id, ac, bar, barWrap, count, filters, body, err, details: new Map() };
+  ui = { checkId: check.check_id, ac, bar, barWrap, count, filters, body, err, leftovers, details: new Map() };
 
   const finish = h('button', { type: 'button', class: 'btn-primary' }, 'Finish check');
   finish.addEventListener('click', async () => {
@@ -215,6 +218,7 @@ export function render(view) {
     h('p', { class: 'hint' }, 'Started ' + fmtDate(check.started_at) + ' ' + fmtTime(check.started_at) + (check.by ? ' by ' + check.by : '')),
     h('button', { type: 'button', class: 'btn-primary', onclick: () => go('#/identify') }, 'Identify by photo'),
     h('label', { class: 'tick-row' }, photoBox, h('span', null, 'Ask for a photo when I tick')),
+    leftovers,
     filters,
     err,
     body,
@@ -323,7 +327,21 @@ function paint() {
         onclick: () => runOp('stock.mark', { check_id: check.check_id, tag: s.tag, kind: s.kind, note: s.note, unmark: true }, ui.err)
       }, 'Remove')))) : null;
 
-  fill(ui.body, sections.length ? sections : empty('No items on the list yet'), extraList);
+  // Sections with no items at all (e.g. a duplicate made by mistake): in list order, with a remove action.
+  const order = new Map(sortedTypes(snap).map((t, i) => [String(t.type_id), i]));
+  const pos = (t) => (t && order.has(String(t.type_id)) ? order.get(String(t.type_id)) : Infinity);
+  const blocks = shown.map((g, i) => ({ at: pos(g.type), el: sections[i] }));
+  D().emptyTypes(snap).filter((t) => sectionFilter === 'all' || (t.section || '') === sectionFilter).forEach((t) => {
+    blocks.push({ at: pos(t), el: h('div', { class: 'card type-section' },
+      h('div', { class: 'next-row', style: 'padding: 12px 16px' },
+        h('span', null, h('span', { class: 'strong' }, t.name), ' · no items'),
+        h('button', { type: 'button', class: 'btn small inline', onclick: () => removeType(t) }, 'Remove empty section'))) });
+  });
+  blocks.sort((a, b) => a.at - b.at);
+  const banner = leftoversBanner(snap, check.check_id, () => refresh());
+  fill(ui.leftovers, banner);
+  ui.leftovers.hidden = !banner; // no empty gap in the stack when there is nothing to show
+  fill(ui.body, blocks.length ? blocks.map((b) => b.el) : empty('No items on the list yet'), extraList);
 
   if (flashTag) {
     const el = ui.body.querySelector('[data-tag="' + flashTag.replace(/"/g, '') + '"]');

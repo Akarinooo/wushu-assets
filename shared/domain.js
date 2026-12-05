@@ -493,7 +493,7 @@ var Domain = (function () {
   // Query words: digit groups (spaces and '-' ignored) are joined into one number that must appear in
   // the short tag (in a row, or else in order with gaps: "183" finds 18-003); every other word must
   // appear in the type name or the short tag, in any order ("gui dao", "new 3").
-  function search(snapshot, query, now) {
+  function search(snapshot, query, now, limit) {
     var q = str(query).trim().toLowerCase();
     if (q === '') return [];
     var tokens = q.replace(/-/g, ' ').replace(/([a-z])(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2')
@@ -533,7 +533,8 @@ var Domain = (function () {
       if (da !== db) return da - db;
       return byTag(a, b);
     });
-    return hits.slice(0, 20);
+    var max = Number(limit) > 0 ? Math.floor(Number(limit)) : 20;
+    return hits.slice(0, max);
   }
 
   function isTicked(snapshot, checkId, tag) {
@@ -573,6 +574,40 @@ var Domain = (function () {
     out.unlisted = scans.filter(function (s) { return s.kind === 'unlisted'; });
     out.unmarked = scans.filter(function (s) { return s.kind === 'unmarked'; });
     return out;
+  }
+
+  // The stock check started last (finished or not), or null.
+  function latestStartedCheck(snapshot) {
+    var best = null;
+    table(snapshot, 'stockChecks').forEach(function (c) {
+      if (!best || str(c.started_at) >= str(best.started_at)) best = c;
+    });
+    return best;
+  }
+
+  var LEFTOVER_REASON = 'No tick and no photo. Probably left behind after a correction.';
+
+  // NEW items with no tick (a 'listed' scan) in that check (default: the check started last) and no
+  // photo: usually left behind after "Wrong type?" moved their tick. The 'unmarked' row "added as new
+  // item" is not a tick. Only items that item.remove would accept are listed. Nothing is removed here.
+  function leftovers(snapshot, checkId) {
+    var check = str(checkId) === '' ? latestStartedCheck(snapshot) : findBy(table(snapshot, 'stockChecks'), 'check_id', checkId);
+    if (!check) return [];
+    var photoTags = {};
+    table(snapshot, 'photos').forEach(function (p) { photoTags[str(p.tag).toUpperCase()] = true; });
+    return table(snapshot, 'items').filter(function (i) {
+      return isTemp(i.tag) && i.location !== 'disposed' && !isTicked(snapshot, check.check_id, i.tag) &&
+        !photoTags[str(i.tag).toUpperCase()] && !openLoan(snapshot, i.tag) && !disposalRow(snapshot, i.tag);
+    }).sort(function (a, b) { return compareTags(a.tag, b.tag); }).map(function (i) {
+      return { tag: str(i.tag), type_id: str(i.type_id), reason: LEFTOVER_REASON };
+    });
+  }
+
+  // Types with no item at all (any location, disposed included), in list order.
+  function emptyTypes(snapshot) {
+    var used = {};
+    table(snapshot, 'items').forEach(function (i) { used[str(i.type_id)] = true; });
+    return orderedTypes(snapshot).filter(function (t) { return !used[str(t.type_id)]; });
   }
 
   // ---------------------------------------------------------------------------
@@ -620,6 +655,26 @@ var Domain = (function () {
       for (var i = 0; i < dates.length; i++) {
         if (!validDateOrBlank(it[dates[i]])) return bad('Dates must be YYYY-MM-DD.');
       }
+      return ok();
+    },
+
+    // Only for a NEW item added by mistake or counted twice. Listed SSU assets go through disposal.
+    'item.remove': function (snap, d) {
+      var item = findItem(snap, d.tag);
+      if (!item) return bad('No item with that number.');
+      if (!isTemp(item.tag)) return bad('Only items added during a check (NEW numbers) can be removed. Listed SSU assets go through disposal.');
+      if (openLoan(snap, item.tag)) return bad('This item is on loan. Return it first.');
+      var hasPhoto = table(snap, 'photos').some(function (p) { return sameTag(p.tag, item.tag); });
+      if (hasPhoto) return bad('Move or remove its photos first.');
+      if (disposalRow(snap, item.tag)) return bad('This item has disposal steps, so it cannot be removed.');
+      return ok();
+    },
+
+    'type.remove': function (snap, d) {
+      var t = findBy(table(snap, 'types'), 'type_id', d.type_id);
+      if (str(d.type_id) === '' || !t) return bad('No section with that id.');
+      var used = table(snap, 'items').some(function (i) { return str(i.type_id) === str(t.type_id); });
+      if (used) return bad('This section still has items.');
       return ok();
     },
 
@@ -878,6 +933,22 @@ var Domain = (function () {
       it.updated_at = str(op.at);
       it.updated_by = str(op.by);
       return withTables(snap, { items: table(snap, 'items').concat([it]) });
+    },
+
+    // Drops the item row and every scan row with its tag (any check, any kind). Nothing else changes.
+    'item.remove': function (snap, d) {
+      var tag = findItem(snap, d.tag).tag;
+      function match(r) { return sameTag(r.tag, tag); }
+      var changes = { items: table(snap, 'items').filter(function (i) { return !match(i); }) };
+      var scans = table(snap, 'stockScans');
+      if (scans.some(match)) changes.stockScans = scans.filter(function (s) { return !match(s); });
+      return withTables(snap, changes);
+    },
+
+    'type.remove': function (snap, d) {
+      return withTables(snap, {
+        types: table(snap, 'types').filter(function (t) { return str(t.type_id) !== str(d.type_id); })
+      });
     },
 
     'item.update': function (snap, d, op) {
@@ -1355,6 +1426,7 @@ var Domain = (function () {
     normalizeTag: normalizeTag,
     parseTag: parseTag,
     shortTag: shortTag,
+    compareTags: compareTags,
     isTagTaken: isTagTaken,
     nextFreeTag: nextFreeTag,
     nextTempId: nextTempId,
@@ -1368,6 +1440,8 @@ var Domain = (function () {
     untickedOfType: untickedOfType,
     nextUnticked: nextUnticked,
     reconcileStockCheck: reconcileStockCheck,
+    leftovers: leftovers,
+    emptyTypes: emptyTypes,
     validateOp: validateOp,
     applyOp: applyOp,
     buildAssetsLayout: buildAssetsLayout,

@@ -432,3 +432,110 @@ test('applyOp tolerates a snapshot with missing tables', () => {
   assert.equal(D.nextTempId({}), 'NEW-01');
   assert.equal(D.summary({}, NOW).inStore, 0);
 });
+
+// ---- Removing mistakes: item.remove, type.remove, leftovers, emptyTypes ----
+
+// The real case: during an unfinished count-only check, extras were added as NEW items (extra.js:
+// item.create, tick 'listed', then an 'unmarked' row with the NEW tag), some in a duplicate section.
+// "Wrong type?" (stock.correct) then moved their ticks onto the listed items.
+function leftoverCase() {
+  let s = deepFreeze(snap({
+    types: [type('south', { name: 'Southern Broadsword', order: 1 }), type('nandao', { name: 'Nan Dao', order: 2 }),
+      type('sword', { name: 'Sword', order: 3 })],
+    items: [item('18-046', 'south'), item('18-047', 'south'), item('18-001', 'sword')],
+    borrowers: [borrower('b1')]
+  }));
+  const ap = (name, data) => { s = deepFreeze(D.applyOp(s, op(name, data), NOW)); };
+  ap('stock.start', { check: { check_id: 'c1', started_at: '2026-12-01T01:00:00Z' } });
+  ap('stock.mark', { check_id: 'c1', tag: T('18-001'), kind: 'listed', note: '' });
+  const extra = (tag, typeId) => {
+    ap('item.create', { item: { tag, type_id: typeId, received_date: '2026-12-01' } });
+    ap('stock.mark', { check_id: 'c1', tag, kind: 'listed', note: '' });
+    ap('stock.mark', { check_id: 'c1', tag, kind: 'unmarked', note: tag });
+  };
+  extra('NEW-22', 'nandao'); // corrected below: a leftover
+  extra('NEW-23', 'nandao'); // keeps a photo: not a leftover
+  extra('NEW-24', 'sword'); // still ticked: not a leftover
+  ap('photo.add', { photo: { photo_id: 'p23', tag: 'NEW-23', kind: 'evidence' } });
+  ap('stock.correct', { check_id: 'c1', from_tag: 'NEW-22', to_tag: T('18-046'), at: NOW, reason: 'wrong type' });
+  return s;
+}
+
+test('leftovers: a corrected NEW item with no photo is a leftover; one with a photo or still ticked is not', () => {
+  const s = leftoverCase();
+  const before = plain(s);
+  const want = [{ tag: 'NEW-22', type_id: 'nandao', reason: 'No tick and no photo. Probably left behind after a correction.' }];
+  assert.deepEqual(plain(D.leftovers(s, 'c1')), want);
+  assert.deepEqual(plain(D.leftovers(s)), want, 'latest check, unfinished included');
+  assert.deepEqual(plain(D.leftovers(s, 'nope')), []);
+  assert.deepEqual(plain(D.leftovers(snap(), undefined)), [], 'no check, nothing');
+  assert.deepEqual(plain(s), before, 'input not mutated');
+
+  // The photo moved off NEW-23 too: now it is a leftover as well.
+  const moved = D.applyOp(s, op('photo.move', { photo_id: 'p23', to_tag: T('18-047'), at: NOW }), NOW);
+  const both = D.applyOp(moved, op('stock.correct', { check_id: 'c1', from_tag: 'NEW-23', to_tag: T('18-047'), at: NOW, reason: '' }), NOW);
+  assert.deepEqual(plain(D.leftovers(both)).map((r) => r.tag), ['NEW-22', 'NEW-23']);
+
+  // An open loan or a disposal row would block item.remove, so it is not offered.
+  const lent = deepFreeze(Object.assign({}, s, { loans: [loan('L1', 'NEW-22', 'b1')] }));
+  assert.deepEqual(plain(D.leftovers(lent)), []);
+});
+
+test('item.remove drops the item and all its scans; other tables keep identity', () => {
+  const s = leftoverCase();
+  const before = plain(s);
+  const out = D.applyOp(s, op('item.remove', { tag: 'new-22', at: NOW, reason: 'leftover' }), NOW);
+  assert.equal(out.items.some((i) => i.tag === 'NEW-22'), false);
+  assert.equal(out.items.length, s.items.length - 1);
+  assert.deepEqual(plain(out.stockScans), before.stockScans.filter((r) => r.tag !== 'NEW-22'));
+  assert.equal(out.stockScans.length, s.stockScans.length - 1, 'only the unmarked NEW-22 row was left');
+  for (const name of Object.keys(s)) {
+    if (name !== 'items' && name !== 'stockScans') assert.equal(out[name], s[name], name + ' keeps identity');
+  }
+  out.items.forEach((i) => assert.equal(i, s.items.find((x) => x.tag === i.tag), 'other item rows keep identity'));
+  assert.equal(D.reconcileStockCheck(out, 'c1').found.length, D.reconcileStockCheck(s, 'c1').found.length, 'found count unchanged');
+  assert.deepEqual(plain(s), before, 'input not mutated');
+
+  // No scan with that tag: StockScans keeps identity too.
+  const fresh = deepFreeze(D.applyOp(sampleSnap(), op('item.create', { item: { tag: 'NEW-05', type_id: 'sword' } }), NOW));
+  const out2 = D.applyOp(fresh, op('item.remove', { tag: 'NEW-05', at: NOW }), NOW);
+  assert.equal(out2.stockScans, fresh.stockScans);
+  assert.equal(out2.items.length, fresh.items.length - 1);
+});
+
+test('item.remove: rejections', () => {
+  const s = leftoverCase();
+  const rm = (tag) => op('item.remove', { tag, at: NOW, reason: '' });
+  rejects(s, rm(T('18-046')), /Only items added during a check \(NEW numbers\) can be removed\. Listed SSU assets go through disposal\./);
+  rejects(s, rm('NEW-99'), /No item/);
+  rejects(s, rm('NEW-23'), /Move or remove its photos first/);
+  const lent = deepFreeze(Object.assign({}, s, { loans: [loan('L1', 'NEW-22', 'b1')] }));
+  rejects(lent, rm('NEW-22'), /on loan/);
+  const returned = deepFreeze(Object.assign({}, s, { loans: [loan('L1', 'NEW-22', 'b1', { returned_at: NOW })] }));
+  assert.equal(D.validateOp(returned, rm('NEW-22'), NOW).ok, true, 'a returned loan does not block');
+  const disp = deepFreeze(Object.assign({}, s, { disposals: [disposal('NEW-22', { tag: 'NEW-22', reason: 'x' })] }));
+  rejects(disp, rm('NEW-22'), /disposal/);
+});
+
+test('type.remove only for a type with no items at all; emptyTypes lists them', () => {
+  let s = leftoverCase();
+  assert.deepEqual(plain(D.emptyTypes(s)), []);
+  rejects(s, op('type.remove', { type_id: 'nandao', at: NOW }), /This section still has items\./);
+  s = deepFreeze(D.applyOp(s, op('item.remove', { tag: 'NEW-22', at: NOW }), NOW));
+  rejects(s, op('type.remove', { type_id: 'nandao', at: NOW }), /still has items/);
+  s = deepFreeze(D.applyOp(s, op('photo.remove', { photo_id: 'p23', at: NOW }), NOW));
+  s = deepFreeze(D.applyOp(s, op('item.remove', { tag: 'NEW-23', at: NOW }), NOW));
+  assert.deepEqual(plain(D.emptyTypes(s)).map((t) => t.type_id), ['nandao']);
+  const out = D.applyOp(s, op('type.remove', { type_id: 'nandao', at: NOW }), NOW);
+  assert.deepEqual(out.types.map((t) => t.type_id), ['south', 'sword']);
+  for (const name of Object.keys(s)) {
+    if (name !== 'types') assert.equal(out[name], s[name], name + ' keeps identity');
+  }
+  rejects(s, op('type.remove', { type_id: 'nope', at: NOW }), /No section/);
+  rejects(s, op('type.remove', { type_id: '', at: NOW }), /No section/);
+
+  // A disposed item still counts: its section cannot go and is not "empty".
+  const disposed = deepFreeze(snap({ types: [type('old')], items: [item('18-013', 'old', { location: 'disposed' })] }));
+  assert.deepEqual(plain(D.emptyTypes(disposed)), []);
+  rejects(disposed, op('type.remove', { type_id: 'old', at: NOW }), /still has items/);
+});

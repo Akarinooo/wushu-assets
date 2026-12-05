@@ -366,6 +366,55 @@ test('stock.correct on a finished check moves the tick; StockChecks and Items st
   assert.deepEqual(plain(env.g.readSnapshot()), after);
 });
 
+test('item.remove and type.remove drop only their Items, StockScans and Types rows; resend is a duplicate', () => {
+  const env = ready();
+  sync(env, baseOps().slice(0, 2));
+  sync(env, [
+    op('type.upsert', { type: { type_id: 'nandao', name: 'Nan Dao', section: 'weapons' } }),
+    op('item.create', { item: { tag: '18-051', type_id: 'sword' } }),
+    op('stock.start', { check: { check_id: 'c1', started_at: '2026-12-01T01:00:00Z', by: 'tester' } }),
+    op('stock.mark', { check_id: 'c1', tag: `${P}-18-050`, kind: 'listed', note: '' }),
+    op('item.create', { item: { tag: 'NEW-01', type_id: 'nandao', received_date: '2026-12-01' } }),
+    op('stock.mark', { check_id: 'c1', tag: 'NEW-01', kind: 'listed', note: '' }),
+    op('stock.mark', { check_id: 'c1', tag: 'NEW-01', kind: 'unmarked', note: 'NEW-01' }),
+    op('stock.correct', { check_id: 'c1', from_tag: 'NEW-01', to_tag: `${P}-18-051`, at: '2026-12-02T03:00:00Z', reason: 'wrong type' })
+  ]).results.forEach((x) => assert.equal(x.ok, true, x.reason));
+  const jpeg = Buffer.from([1, 2, 3]).toString('base64');
+  assert.equal(sync(env, [op('photo.add', { photo: { photo_id: 'p1', tag: `${P}-18-050`, kind: 'condition' }, jpeg_base64: jpeg })]).results[0].ok, true);
+  const before = plain(env.g.readSnapshot());
+  assert.deepEqual(before.stockScans.map((r) => [r.tag, r.kind]), [[`${P}-18-050`, 'listed'], [`${P}-18-051`, 'listed'], ['NEW-01', 'unmarked']]);
+  assert.deepEqual(plain(env.g.Domain.leftovers(before)).map((r) => r.tag), ['NEW-01']);
+  const names = ['StockChecks', 'Loans', 'Borrowers', 'Photos', 'Disposals'];
+  const rowsBefore = Object.fromEntries(names.map((n) => [n, env.ss.getSheetByName(n).rows()]));
+  const itemRowsBefore = env.ss.getSheetByName('Items').rows();
+
+  const ops = [op('item.remove', { tag: 'NEW-01', at: '2026-12-03T03:00:00Z', reason: 'leftover' }),
+    op('type.remove', { type_id: 'nandao', at: '2026-12-03T03:00:01Z' })];
+  const r = sync(env, ops);
+  r.results.forEach((x) => assert.equal(x.ok, true, x.reason));
+  const after = plain(env.g.readSnapshot());
+  assert.deepEqual(after.items, before.items.filter((i) => i.tag !== 'NEW-01'));
+  assert.deepEqual(after.stockScans, before.stockScans.filter((x) => x.tag !== 'NEW-01'));
+  assert.deepEqual(after.types, before.types.filter((t) => t.type_id !== 'nandao'));
+  for (const t of Object.keys(before)) {
+    if (!['items', 'stockScans', 'types'].includes(t)) assert.deepEqual(after[t], before[t], t + ' unchanged');
+  }
+  for (const n of names) assert.deepEqual(env.ss.getSheetByName(n).rows(), rowsBefore[n], n + ' rows byte-identical');
+  assert.deepEqual(env.ss.getSheetByName('Items').rows(), itemRowsBefore.filter((row) => row[0] !== 'NEW-01'), 'other Items rows byte-identical');
+  assert.equal(env.drive.files.length, 1);
+  assert.ok(!env.drive.files[0].trashed);
+
+  const again = sync(env, ops);
+  again.results.forEach((x) => { assert.equal(x.duplicate, true); assert.equal(x.ok, true); });
+  assert.deepEqual(plain(env.g.readSnapshot()), after);
+
+  // A listed SSU asset cannot be removed on the server either.
+  const listed = sync(env, [op('item.remove', { tag: `${P}-18-051`, at: '2026-12-03T04:00:00Z' })]);
+  assert.equal(listed.results[0].ok, false);
+  assert.match(listed.results[0].reason, /Listed SSU assets go through disposal/);
+  assert.deepEqual(plain(env.g.readSnapshot()), after);
+});
+
 test('a rejected photo.add saves no Drive file', () => {
   const env = ready();
   sync(env, baseOps().slice(0, 2));
