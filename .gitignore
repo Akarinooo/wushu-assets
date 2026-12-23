@@ -7,3 +7,6 @@ out/
 .DS_Store
 Thumbs.db
 gas-dist/
+
+# local backend URL and access key - never commit
+key.txt
