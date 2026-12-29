@@ -1,9 +1,9 @@
 name: Tests
 
+# pages.yml calls this before it deploys, so a push to main is covered there.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   test:
