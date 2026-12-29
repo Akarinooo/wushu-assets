@@ -1,0 +1,19 @@
+name: Tests
+
+# pages.yml calls this before it deploys, so a push to main is covered there.
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run test suite
+        run: npm test
+      - name: Verify Apps Script build
+        run: npm run gas
